@@ -4,3 +4,6 @@
 *.png binary
 *.bin binary
 apps/cloud/port/linux.patch -text
+vendor/app/buildroot/**/*.patch -text
+*.tar.gz binary
+*.tar.xz binary

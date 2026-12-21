@@ -1,6 +1,6 @@
 # 开发环境与局部编译
 
-首次使用请先读[厂商资料补全指南](VENDOR.md)。只写普通应用可选路线 A，完成后直接跳至第 2 节。修改桌面、云游戏串流进程或系统服务请走路线 B。
+应用开发直接看[离线应用工具和 AI 示例](APPS.md)。编译底层系统时，请先按[厂商资料补全指南](VENDOR.md)准备系统环境。
 
 ## 1. 准备 BSP
 
@@ -20,17 +20,7 @@ test -e "$L/staging/usr/include/lvgl/lv_conf.h"
 
 参考编译器为 `arm-buildroot-linux-gnueabihf` GCC 12.4.0，ARMv7-A、Cortex-A7、NEON、硬浮点。准备脚本从 Buildroot 的 LVGL 9.1 对象生成 `build/libglasslv.so`，复制对应头文件到 `build/include/lvgl`，排除 RKADK 显示后端。它会验证 `lv_conf.h` 的校验值。若失败，核实 SDK 配置，混用不同的 LVGL 结构体布局可能导致宿主崩溃。
 
-### 可选的独立工具链
-
-已有完整 BSP 时可直接使用上面的 `G2_SDK`。若要把日常应用开发与 BSP 分开，在已构建的 Buildroot 中执行 `make -C "$G2_SDK/buildroot" O="$L" sdk`，或使用厂商提供的匹配工具链。将导出的压缩包解压到 Linux 文件系统，首次使用时执行其中的 `relocate-sdk.sh`。下面以默认目录为例。
-
-```bash
-export G2_HOST="$HOME/arm-buildroot-linux-gnueabihf_sdk-buildroot"
-"$G2_HOST/relocate-sdk.sh"
-"$G2_HOST/bin/arm-linux-gcc" -print-sysroot
-```
-
-参考独立工具链内置的是 LVGL 8.4。应用需要本项目的 LVGL 9.1 配置，可通过[轻量构建脚本](../tools/prepare-app.sh)或已完成的 BSP 生成。普通应用脚本优先选 `G2_HOST`，其次选 `G2_SDK/buildroot/output/latest/host`，最后查找上述默认目录。若要复用链接环境，路线 A 保留整个 `build/app-sdk`，路线 B 保留 `build/include/lvgl` 和 `build/libglasslv.so`。编译普通 Buildroot 工程可以在专用终端执行 `source "$G2_HOST/environment-setup"`。桌面和内核脚本自行选择工具链，建议使用干净的终端。
+如果重用本机的 Buildroot 工具链和运行库，请保留 G2_SDK，清除 G2_HOST、G2_APP_SDK。只开发应用时可在新终端直接使用仓库内的[应用依赖](../vendor/app/README.md)。
 
 ## 2. 编译和验证应用
 

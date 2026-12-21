@@ -7,7 +7,11 @@
 | [云原神 0.1.10](../apps/cloud/main.cpp) | 此前可扫码、恢复登录、排队并进入游戏，建议 360p。仅有单指输入时无法同时按住摇杆与转动视角 |
 | [云星铁 0.1.2](../apps/starrail/main.cpp) | **无法进入游戏**。扫码和串流可到达云端画面，游戏内报登录异常 `1001_2`。尚未确认根因，不建议反复付费重试 |
 
-## 构建
+## 单独修改界面
+
+如果已有从可信编译环境生成的对应版本 ARM 串流进程，将其放在 `apps/cloud/assets/worker` 或 `apps/starrail/assets/worker`。在仓库根目录运行 `python3 glass.py build apps/cloud` 或 `python3 glass.py build apps/starrail` 即可更新界面并重新打包。两个进程不能混用。普通应用开发见[快速入门](APPS.md)。
+
+## 重编底层串流进程
 
 先依照[构建指南](BUILD.md)准备 LVGL、FFmpeg 和 dav1d。需要 CMake、GNU patch、Python 3、pkg-config、Make 和目标 SDK 的 C++20 编译器。请保留补丁原有换行。仓库里的 `.gitattributes` 已指定该文件不做文本转换。
 

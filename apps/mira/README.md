@@ -4,7 +4,7 @@
 
 ## 直接编译内置角色
 
-先按[厂商资料补全指南](../../docs/VENDOR.md)准备编译环境。在仓库根目录运行以下命令。直接编译不需要原始模型、OpenGL 或 Live2D 工具。
+先按[应用开发指南](../../docs/APPS.md)准备编译环境。在仓库根目录运行以下命令。直接编译不需要原始模型、OpenGL 或 Live2D 工具。
 
 ```bash
 python3 glass.py build apps/mira

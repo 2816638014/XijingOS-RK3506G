@@ -1,5 +1,5 @@
 from pathlib import Path
-from PIL import Image,ImageDraw
+import sys
 from zipfile import ZipFile,ZIP_DEFLATED
 import struct
 base=Path(__file__).resolve().parents[1]
@@ -13,6 +13,9 @@ for first in range(129,255):
         except UnicodeError:c='�'
         buf.extend(struct.pack('<H',ord(c)))
 (p/'assets/gbk.bin').write_bytes(buf)
+if '--gbk-only' in sys.argv: sys.exit(0)
+from PIL import Image,ImageDraw
+d=base/'build/books';d.mkdir(exist_ok=True,parents=True)
 im=Image.new('RGBA',(320,320))
 mask=Image.new('L',(320,320)); ImageDraw.Draw(mask).rounded_rectangle((0,0,319,319),80,fill=255)
 g=ImageDraw.Draw(im)

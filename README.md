@@ -2,7 +2,20 @@
 
 为 RK3506G2 编写的嵌入式 Linux 桌面和应用开发套件。桌面使用 LVGL 9.1，通过 DRM/KMS 输出到 480 × 854 竖屏。应用以 C 或 C++ 编写，编译成 ARM32 插件后打包成 `.gapp`。
 
-[补齐厂商 SDK 与工具链](docs/VENDOR.md) · [局部编译](docs/BUILD.md) · [应用 SDK](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
+[用 AI 开发应用](docs/APPS.md) · [应用接口](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
+
+## 先编译一个应用
+
+仓库已包含约 60 MiB 应用依赖。只写应用，下载本仓库并安装 Ubuntu 通用工具即可。使用 Ubuntu 22.04 或对应 WSL 2，在项目根目录执行以下命令。
+
+```bash
+sudo apt update
+sudo apt install -y python3 cmake patch tar gzip coreutils findutils util-linux gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf binutils-arm-linux-gnueabihf libc6-dev-armhf-cross
+python3 glass.py build example/counter
+python3 glass.py check example/counter/build/local.demo.counter-1.2.0.gapp
+```
+
+首次构建自动准备接口，之后可离线开发。参阅[从零创建应用和 AI 任务示例](docs/APPS.md)。安装前从多任务关闭同 ID 应用，只在已运行汐境 OS 的目标上执行 `python3 glass.py install 包路径`。
 
 ## 从哪里开始
 
@@ -13,16 +26,6 @@
 | 编译 Linux 用户空间 | [交叉编译与局部构建](docs/BUILD.md)、[启动脚本](system/S11glassdesk)、[系统覆盖层](tools/sdk-overlay.sh) |
 | 分析功耗 | [采样和调度](src/energy.inc)、[息屏联网](src/standby.inc)、[CSV 分析](tools/analyze-power.py) |
 | 管理应用 | [包校验](tools/gapp.py)、[设备安装器](system/glass-install)、[签名目录](store/publish.py) |
-
-只做应用开发时，可以从厂商 SDK 提取三项依赖，用独立工具链生成 LVGL 9.1 接口文件，省去整机编译。请先完成[应用开发环境准备](docs/VENDOR.md)，然后在仓库根目录执行下列命令。
-
-```bash
-python3 glass.py new org.example.notes 我的笔记
-python3 glass.py build apps/org.example.notes
-python3 glass.py check apps/org.example.notes/build/org.example.notes-1.0.0.gapp
-```
-
-安装前从设备多任务关闭同名应用。仅在已运行汐境 OS 的目标上执行 `python3 glass.py install 包路径`。未连接设备也能创建、编译和检查。
 
 ## 应用与状态
 
@@ -37,7 +40,7 @@ python3 glass.py check apps/org.example.notes/build/org.example.notes-1.0.0.gapp
 
 ## 发布范围
 
-本仓库提供 Linux 软件源码、工具链准备脚本、构建工具、接口说明和测试。厂商 BSP、完整编译器发行包、板级设备树和可刷写镜像均需另外准备。无 PCB、网表、原理图、账号、密钥、私人媒体或设备备份。不要直接用这些板级服务替换另一块开发板的系统。
+本仓库提供 Linux 软件源码、工具链准备脚本、构建工具、接口说明和测试。只有编译底层系统时才需按[系统环境指南](docs/VENDOR.md)另行准备厂商 SDK。本仓库不提供完整编译器发行包、板级设备树和可刷写镜像。无 PCB、网表、原理图、账号、密钥、私人媒体或设备备份。不要直接用这些板级服务替换另一块开发板的系统。
 
 运行 `bash tools/test-host.sh` 可在 Linux 主机测试息屏 Wi-Fi、充电事件和电量采样。测试使用模拟状态与合成数据，不访问设备。
 
