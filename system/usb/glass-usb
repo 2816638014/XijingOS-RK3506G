@@ -1,0 +1,65 @@
+#!/bin/sh
+set -eu
+MODE=/run/glass-usb.mode
+G=/sys/kernel/config/usb_gadget/rockchip
+case "$1" in adb|dual|mtp|charge) ;; *) exit 2;; esac
+exec 8>/run/glass-usb.lock
+flock -n 8 || exit 3
+echo "$1" >/run/glass-usb.busy
+trap 'rm -f /run/glass-usb.busy' EXIT
+sync
+action(){
+    setsid /usr/bin/usbdevice "$1" 8>&- </dev/null >/dev/null 2>&1 &
+    wait $!
+}
+stop(){
+    action stop
+    for n in $(seq 1 40); do
+        if [ ! -e /run/.usb_funcs ] && [ ! -s /run/.usb_configured ] && [ ! -n "$(cat "$G/UDC")" ]; then return 0; fi
+        sleep .15
+    done
+    return 1
+}
+config(){
+    if grep -q ' /mnt/sdcard ' /proc/mounts; then
+        mkdir -p /mnt/sdcard/Apps /mnt/sdcard/Media/Books || :
+        echo 'storage "/mnt/sdcard" "TF Card" "rw"'
+    fi
+    cat <<EOF
+loop_on_disconnect 0
+manufacturer "GlassDesk"
+product "RK3506G2"
+serial "$(awk '/^Serial/{print $3}' /proc/cpuinfo)"
+firmware_version "1.0"
+interface "MTP"
+usb_functionfs_mode 0x1
+usb_dev_path "/dev/usb-ffs/mtp/ep0"
+usb_epin_path "/dev/usb-ffs/mtp/ep1"
+usb_epout_path "/dev/usb-ffs/mtp/ep2"
+usb_epint_path "/dev/usb-ffs/mtp/ep3"
+usb_max_packet_size 0x200
+EOF
+}
+stop
+sleep .6
+case "$1" in dual|mtp) config >/run/glass-mtp.conf
+    if ! grep -q '^storage ' /run/glass-mtp.conf; then if [ "$1" = mtp ];then set -- charge;else set -- adb;fi;fi;;
+esac
+echo "$1" > "$MODE"
+[ "$1" != charge ] || exit 0
+action start || :
+case "$1" in
+ dual) expected="mtp adb";;
+ *) expected=$1;;
+esac
+for n in $(seq 1 40); do
+    if [ "$(cat /run/.usb_funcs 2>/dev/null || :)" = "$expected" ] && [ -n "$(cat "$G/UDC")" ]; then
+        case "$1" in dual|mtp) pidof umtprd >/dev/null || { sleep .15;continue; };; esac
+        exit 0
+    fi
+    sleep .15
+done
+stop || :
+echo adb > "$MODE"
+action start
+exit 1

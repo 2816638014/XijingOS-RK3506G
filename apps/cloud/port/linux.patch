@@ -1,0 +1,362 @@
+--- a/app/src/http_client.cpp
++++ b/app/src/http_client.cpp
+@@ -92,9 +92,9 @@
+     if (curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L) != CURLE_OK ||
+         curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L) != CURLE_OK)
+         return false;
+-#ifdef __SWITCH__
++#if 1
+     if (curl_easy_setopt(curl, CURLOPT_CAINFO,
+-            "romfs:/certs/cacert.pem") != CURLE_OK)
++            "/usr/share/glass/web-ca.pem") != CURLE_OK)
+         return false;
+ #endif
+     return true;
+--- a/app/src/mihoyo/launch_flow.cpp
++++ b/app/src/mihoyo/launch_flow.cpp
+@@ -370,16 +370,16 @@
+     if (verified.status != PrepareStatus::Success) {
+         progress("NODE_VERIFY_FAILED",verified.retcode,verified.http_status); return std::nullopt;
+     }
+-    const auto device_info=nlohmann::json{{"deviceName","Nintendo Switch"},{"systemVersion","Horizon"},
+-        {"deviceInfo","operatingSystem:Horizon&deviceModel:Switch&processorCount:4&processorType:ARM64&graphicsDeviceName:Tegra"}}.dump();
++    const auto device_info=nlohmann::json{{"deviceName","RK3506G2"},{"systemVersion","Linux"},
++        {"deviceInfo","operatingSystem:Linux&deviceModel:RK3506G2&processorCount:3&processorType:ARMv7&graphicsDeviceName:RGA2"}}.dump();
+     InitialDispatchParams params;
+     const auto saved=overlay::LoadSavedSettings(overlay::StreamSettingsPath(opennow::AppHomePath(),profile.id));
+     const auto range=StreamQualityBitrate(saved.valid ? saved.graphics : kStartupGraphicsMode);
+-    params.bit_rate=MihoyoBitrate(range->maximum);
++    params.bit_rate=MihoyoBitrate(range->minimum);
+     params.fps=saved.valid ? saved.fps : kStartupStreamFps;params.node_id=selected->id;
+-    params.regions_json=selected->regions_json; params.resolution="1280x720"; params.environment="2";
++    params.regions_json=selected->regions_json; params.resolution=options.hd?"852x480":"640x360"; params.environment="2";
+     progress("DISPATCH_BIT_RATE",static_cast<int>(params.bit_rate),0);
+-    auto user_data=nlohmann::json{{"dpi",96},{"w",1280},{"h",720},{"lang","zh-cn"},{"di",Base64(device_info)}};
++    auto user_data=nlohmann::json{{"dpi",96},{"w",options.hd?852:640},{"h",options.hd?480:360},{"lang","zh-cn"},{"di",Base64(device_info)}};
+     // Official 7.1.0 J5.a.k(): using_new_cmd_line carries the launch-time
+     // default-pad preference as user_data.idg (the legacy spelling was
+     // -is_default_gamepad 1). It belongs to signed dispatch, not StartGameReq.
+@@ -387,14 +387,14 @@
+     // family and accept the same signed hint; it was only ever wired for hk4e,
+     // which left the pod's virtual pad unrequested on the other two titles.
+     if(profile.id=="hk4e" || profile.id=="hkrpg") {
+-        user_data["idg"]=true;
+-        progress("DISPATCH_DEFAULT_GAMEPAD_REQUESTED",1,0);
++        user_data["idg"]=false;
++        progress("DISPATCH_TOUCH",1,0);
+     }
+     params.user_data_json=user_data.dump();
+-    // Normal queue only. Never silently switch to the paid/coin queue.
++    params.queue_type=options.coin ? QueueType::Coin : QueueType::Normal;
+     const auto request=BuildInitialDispatchRequest(profile,auth.combo,auth.device,params);
+     if (!request) {progress("DISPATCH_INVALID_FIELDS",0,0);return std::nullopt;}
+-    progress("DISPATCH_NORMAL_QUEUE",0,0);
++    progress(options.coin?"DISPATCH_COIN_QUEUE":"DISPATCH_NORMAL_QUEUE",0,0);
+     auto dispatched=SubmitInitialDispatch(profile,*request,&cancelled);
+     std::string ticket=dispatched.ticket;
+     // Cleanup must run on every exit, including cancellation and ACK failure.
+--- a/app/src/mihoyo/launch_flow.hpp
++++ b/app/src/mihoyo/launch_flow.hpp
+@@ -24,7 +24,7 @@
+ };
+ using Progress = std::function<void(const std::string& event, int code, long http)>;
+ enum class ResumeStatus { Valid, Rejected, RetryLater, Cancelled };
+-struct LaunchOptions {bool wait_in_long_normal_queue=false;};
++struct LaunchOptions {bool wait_in_long_normal_queue=false; bool coin=false; bool hd=false;};
+ inline constexpr std::chrono::minutes QueueWaitLimit(LaunchOptions options) {
+     return std::chrono::minutes(options.wait_in_long_normal_queue?30:120);
+ }
+--- a/app/src/mihoyo/passport_qr_http.cpp
++++ b/app/src/mihoyo/passport_qr_http.cpp
+@@ -45,7 +45,7 @@
+     }
+     try {
+         const auto reply=opennow::HttpClient{}.Post(url,
+-            std::string("CloudGenshin-NX/")+opennow::kCloudGenshinVersion,*headers,*body,{},
++            std::string("GlassDesk-Cloud/")+opennow::kCloudGenshinVersion,*headers,*body,{},
+             {.cancelled=&impl_->cancelled,.max_body_bytes=64*1024,.follow_redirects=false,
+              .timeout_ms=15000,.probe_verification_headers=true,.cookie_session=impl_->cookies});
+         auto result=ParsePassportReply(step,impl_->profile,reply.status_code,reply.body);
+@@ -81,7 +81,9 @@
+ }
+ std::optional<Authorization> LoginPassport(const GameProfile& profile,const std::atomic_bool& cancelled,
+     const std::function<void(const std::string&)>& render_qr,const Progress& progress) {
+-    const auto identity=NewPassportIdentity();
++    extern std::string GlassCloudDevice();
++    auto identity=NewPassportIdentity();
++    identity.device_id=GlassCloudDevice();
+     auth::PassportSession session(profile,identity,cancelled);
+     return RunPassportLogin(profile,identity,cancelled,render_qr,progress,
+         {[&session](auth::PassportStep step,const std::string& ticket){return session.request(step,ticket);},
+--- a/app/src/mihoyo/passport_qr_login.cpp
++++ b/app/src/mihoyo/passport_qr_login.cpp
+@@ -47,8 +47,8 @@
+         "x-rpc-game_biz: "+std::string(profile.game_biz),
+         "x-rpc-client_type: 22", "x-rpc-sdk_version: 2.57.0",
+         "x-rpc-device_id: "+identity.device_id, "x-rpc-lifecycle_id: "+identity.lifecycle_id,
+-        "x-rpc-device_model: Nintendo%20Switch", "x-rpc-device_name: Nintendo%20Switch",
+-        "x-rpc-device_os: Horizon", "x-rpc-language: zh-cn",
++        "x-rpc-device_model: RK3506G2", "x-rpc-device_name: RK3506G2",
++        "x-rpc-device_os: Linux", "x-rpc-language: zh-cn",
+         "x-rpc-mi_referrer: https://user.mihoyo.com/login-platform/index.html?client_type=22&app_id="+passport_app+
+             (profile.id=="hk4e" ? "&theme=ys" : "")+"&token_type=4&game_biz="+std::string(profile.game_biz)+"#/login/qr"};
+     if(!identity.device_fp.empty()) headers.push_back("x-rpc-device_fp: "+identity.device_fp);
+--- a/app/src/mihoyo/passport_token_resume.cpp
++++ b/app/src/mihoyo/passport_token_resume.cpp
+@@ -111,7 +111,7 @@
+         if(header.starts_with("x-rpc-app_id:")) header="x-rpc-app_id: c90mr1bwo2rk";
+         if(header.starts_with("x-rpc-client_type:")) header="x-rpc-client_type: 2";
+         if(header.starts_with("x-rpc-sdk_version:")) header="x-rpc-sdk_version: 2.54.0";
+-        if(header.starts_with("x-rpc-device_os:")) header="x-rpc-sys_version: Horizon";
++        if(header.starts_with("x-rpc-device_os:")) header="x-rpc-sys_version: Linux";
+     }
+     std::erase_if(*app_headers,[](const std::string& header) {
+         return header.starts_with("Origin:") || header.starts_with("Referer:") || header.starts_with("x-rpc-mi_referrer:");
+--- a/app/src/mihoyo/peer_recovery_policy.hpp
++++ b/app/src/mihoyo/peer_recovery_policy.hpp
+@@ -10,7 +10,7 @@
+ // depacketizer gives up and reports immediate RTP damage. The official
+ // receiver may wait longer; copying its full jitter-buffer deadline would add
+ // noticeable input latency on this client.
+-inline constexpr unsigned kVideoRecoveryHoldMs = 60;
++inline constexpr unsigned kVideoRecoveryHoldMs = 110;
+ inline constexpr unsigned kVideoRecoveryInitialPackets = 512;
+ inline constexpr unsigned kVideoRecoveryMaximumPackets = 2048;
+ } // namespace cloudgenshin::rtc
+--- a/app/src/mihoyo/production_profile.hpp
++++ b/app/src/mihoyo/production_profile.hpp
+@@ -122,9 +122,9 @@
+ // the H5 cloud clients for hk4e/hkrpg, so the device metadata follow the profile.
+ inline auth::WebDeviceIdentity NativeWebIdentity(const GameProfile& profile,
+                                                  const std::string& device_id) {
+-    return {"CloudGenshin-NX/0.2 (Nintendo Switch; native WebRTC)",
+-            std::string(profile.client_type), std::string(profile.app_version), "Horizon", device_id,
+-            "Nintendo Switch", "Switch", std::string(profile.op_biz), "zh-cn",
++    return {"GlassDesk-Cloud/0.2 (RK3506G2; native WebRTC)",
++            std::string(profile.client_type), std::string(profile.app_version), "Linux", device_id,
++            "RK3506G2", "RK3506G2", std::string(profile.op_biz), "zh-cn",
+             std::string(profile.cps)};
+ }
+ } // namespace cloudgenshin
+--- a/app/src/mihoyo/rtc_session.cpp
++++ b/app/src/mihoyo/rtc_session.cpp
+@@ -1223,9 +1223,9 @@
+     // userPlatformFeatures (deviceId, WebGL renderer) and the dispatch address
+     // of the server the session is connected to.
+     info.device_id=sdk_context_.device_id;
+-    info.device_name="Nintendo Switch";
++    info.device_name="RK3506G2";
+     info.device_gpu="NVIDIA Tegra X1";
+-    info.device_system="Horizon OS";
++    info.device_system="Linux OS";
+     info.network_type="wifi";
+     info.server_ip=selected_route_ ? selected_route_->ip : std::string{};
+     info.transport_protocol="udp";
+--- a/app/src/mihoyo/sdk_device_fingerprint.cpp
++++ b/app/src/mihoyo/sdk_device_fingerprint.cpp
+@@ -71,8 +71,8 @@
+         // Only real native-client observations. No claimed Android/Windows,
+         // browser canvas, WebGL identity or invented lie/automation flags.
+         const Json known{{"userAgent",device.user_agent},{"browserScreenSize","921600"},
+-            {"isTouchSupported","1"},{"browserLanguage","zh-cn"},{"browserPlat","Horizon"},
+-            {"packageName","CloudGenshin-NX"},{"packageVersion","2.54.0"}};
++            {"isTouchSupported","1"},{"browserLanguage","zh-cn"},{"browserPlat","Linux"},
++            {"packageName","GlassDesk-Cloud"},{"packageVersion","2.54.0"}};
+         Json ext=Json::object();
+         for(const auto& item:(*data)["ext_list"]) {
+             if(!item.is_string() || !Text(item.get_ref<const std::string&>(),64)) return {};
+--- a/app/src/mihoyo/signaling_client.cpp
++++ b/app/src/mihoyo/signaling_client.cpp
+@@ -16,7 +16,7 @@
+     // Public production web SDK uses browser WebSocket, which sends this
+     // page's Origin automatically. No cookie/account header is copied.
+     socket_.set_custom_headers({"Origin: https://ys.mihoyo.com",
+-        "User-Agent: CloudGenshin-NX (Nintendo Switch; native WebRTC)"});
++        "User-Agent: GlassDesk-Cloud (RK3506G2; native WebRTC)"});
+     socket_.set_on_binary_message([this](const std::vector<std::uint8_t>& bytes) {
+         const auto frame = signaling::DecodeFrame(bytes);
+         if (!frame) {
+--- a/app/src/mihoyo/stream_startup_policy.hpp
++++ b/app/src/mihoyo/stream_startup_policy.hpp
+@@ -7,8 +7,8 @@
+ // First launch / no valid preference: highest cloud-quality tier and 60 FPS.
+ // Saved per-game settings take priority over these fallback values.
+ // These are requests, not proof that the server has applied them.
+-inline constexpr int kStartupStreamFps=60;
+-inline constexpr int kStartupGraphicsMode=control::kGraphicsHighQuality;
++inline constexpr int kStartupStreamFps=30;
++inline constexpr int kStartupGraphicsMode=control::kGraphicsExtremeSaving;
+ inline constexpr std::uint32_t kStartupBitRate=MihoyoBitrate(kStreamQualityBitrates[kStartupGraphicsMode].maximum);
+ 
+ // Network-worker clock/counters only. Decoded pictures are not game-loading
+--- a/app/src/mihoyo/web_control_channel.cpp
++++ b/app/src/mihoyo/web_control_channel.cpp
+@@ -70,7 +70,7 @@
+                               Clock::time_point now,const std::atomic_bool* cancelled) {
+     stop();session_=session;now_=now;
+     socket_.set_custom_headers({"Origin: https://ys.mihoyo.com",
+-        "User-Agent: CloudGenshin-NX (Nintendo Switch; native WebRTC)"});
++        "User-Agent: GlassDesk-Cloud (RK3506G2; native WebRTC)"});
+     socket_.set_on_binary_message([this](const auto& bytes){receive(bytes);});
+     socket_.set_on_message([this](const std::string&){error_="CONTROL_WSS_PROTOCOL_INVALID";});
+     const auto connect_deadline=Clock::now()+std::chrono::seconds(6);
+--- a/extern/libpeer/src/peer_connection.c
++++ b/extern/libpeer/src/peer_connection.c
+@@ -844,31 +844,14 @@
+                 "udp_class=rtcp count=%d bytes=%d e14=%d e8=%d preview=%s tail=%s",
+                                      pc->completed_rtcp_packets, len, e14, e8, preview, tail);
+           }
+-          // Plaintext RTCP compound headers parse exactly; SRTCP cannot, since
+-          // its block lengths are encrypted. RTCP alone never promotes: the
+-          // pod's media must also have shown valid H.264 framing, so a stray
+-          // unauthenticated datagram cannot flip the session.
+-          if (plaintext_media_rtcp_valid(pc->agent_buf, pc->agent_ret)) {
+-            ++pc->plaintext_rtcp_streak;
+-          } else {
+-            pc->plaintext_rtcp_streak = 0;
++          // The RK client requires authenticated media for the entire session.
++          // Never infer a mode change from packet contents.
++          const int rc = dtls_srtp_decrypt_rtcp_packet(&pc->dtls_srtp, pc->agent_buf, &pc->agent_ret);
++          if (rc != 0) {
++            ++pc->rtcp_decrypt_failures;
++            pc->rtcp_last_decrypt_error = rc;
++            break;
+           }
+-          if (!pc->plaintext_media && pc->plaintext_rtcp_streak >= 2 &&
+-              pc->plaintext_video_shape_seen >= 3) {
+-            pc->plaintext_media = 1;
+-            pc->dtls_srtp.plaintext_outbound = 1;
+-            ++pc->plaintext_rtcp_promotions;
+-            peer_connection_diag_log(
+-                "plaintext_media_promoted source=rtcp streak=%u bytes=%d",
+-                                     pc->plaintext_rtcp_streak, pc->agent_ret);
+-          }if (!pc->plaintext_media) {const int unprotect_result = dtls_srtp_decrypt_rtcp_packet(&pc->dtls_srtp, pc->agent_buf, &pc->agent_ret);
+-          if (unprotect_result != 0) {
+-            pc->rtcp_decrypt_failures++;
+-            pc->rtcp_last_decrypt_error = unprotect_result;
+-            peer_connection_diag_log("rtcp_decrypt_failed failures=%d bytesAfter=%d plainShape=%u",
+-                                     pc->rtcp_decrypt_failures,
+-                                     pc->agent_ret,                                       pc->plaintext_rtcp_streak);
+-            break;}}
+           peer_connection_incoming_rtcp(pc, pc->agent_buf, pc->agent_ret);
+ 
+         } else if (rtp_packet_validate(pc->agent_buf, pc->agent_ret)) {
+@@ -906,78 +889,17 @@
+           const int pre_is_video = (pc->remote_vssrc && pre_ssrc == pc->remote_vssrc) ||
+               (pc->has_negotiated_payload_types && pre_pt == pc->receive_video_payload);
+           const int pre_is_audio = pc->remote_assrc && pre_ssrc == pc->remote_assrc;
+-          // Detect clear media before touching the buffer. The RTP header is
+-          // always plaintext, so a valid H.264 payload plus a continuous
+-          // sequence number cannot come from a wrongly keyed decrypt.
+-          const int plain_shape = plaintext_media_rtp_valid(
+-              pc->agent_buf, pc->agent_ret, pre_is_video);
+-          if (pre_is_video && plain_shape) {
+-            const uint16_t seq = (uint16_t)((pc->agent_buf[2] << 8) | pc->agent_buf[3]);
+-            const int continuous = pc->plaintext_has_last_seq &&
+-                (uint16_t)(seq - pc->plaintext_last_rtp_seq) >= 1 &&
+-                (uint16_t)(seq - pc->plaintext_last_rtp_seq) <= 8;
+-            pc->plaintext_rtp_streak =
+-                (pc->plaintext_rtp_streak == 0 || continuous) ? pc->plaintext_rtp_streak + 1 : 1;
+-            pc->plaintext_last_rtp_seq = seq;
+-            pc->plaintext_has_last_seq = 1;
+-          } else if (pre_is_video) {
+-            pc->plaintext_rtp_streak = 0;
+-            pc->plaintext_has_last_seq = 0;
++          // Route only packets accepted by the negotiated SRTP session.
++          const int rc = dtls_srtp_decrypt_rtp_packet(&pc->dtls_srtp, pc->agent_buf, &pc->agent_ret);
++          if (rc != 0) {
++            ++pc->rtp_decrypt_failures;
++            if (pre_is_video) ++pc->rtp_video_decrypt_failures;
++            if (pre_is_audio) ++pc->rtp_audio_decrypt_failures;
++            pc->rtp_last_decrypt_error = rc;
++            break;
+           }
+-          if (pre_is_video && plain_shape && !pc->plaintext_media)
+-            ++pc->plaintext_video_shape_seen;
+-          // Eight consecutive well-formed packets is far beyond any chance
+-          // alignment; promote once and stay there for the session.
+-          if (!pc->plaintext_media && pre_is_video && pc->plaintext_rtp_streak >= 8) {
+-            pc->plaintext_media = 1;
+-            pc->dtls_srtp.plaintext_outbound = 1;
+-            pc->plaintext_rtp_promotions++;
+-            peer_connection_diag_log(
+-                "plaintext_media_promoted source=rtp streak=%u bytes=%d pt=%u",
+-                pc->plaintext_rtp_streak, pc->agent_ret,
+-                (unsigned)((RtpPacket*)pc->agent_buf)->header.type);
+-          }
+-
+-          int want_plaintext = pc->plaintext_media;
+-          if (pc->plaintext_media) {
+-            if (pre_is_video && !plain_shape) {
+-              // A promoted session must keep seeing H.264 framing. A long run
+-              // of opaque video payloads means the pod switched that media to
+-              // SRTP; drop the promotion so the normal path re-examines it.
+-              if (++pc->plaintext_miss_streak >= 30) {
+-                pc->plaintext_media = 0;
+-                pc->dtls_srtp.plaintext_outbound = 0;
+-                pc->plaintext_miss_streak = 0;
+-                pc->plaintext_rtp_streak = 0;
+-                pc->plaintext_has_last_seq = 0;
+-                want_plaintext = 0;
+-                peer_connection_diag_log("plaintext_media_demoted");
+-              } else {
+-                ++pc->rtp_payload_rejected;
+-                break;
+-              }
+-            } else {
+-              pc->plaintext_miss_streak = 0;
+-            }
+-          }
+-          if (!want_plaintext) {
+-            const int unprotect_result = dtls_srtp_decrypt_rtp_packet(&pc->dtls_srtp, pc->agent_buf, &pc->agent_ret);
+-          if (unprotect_result != 0) {
+-            pc->rtp_decrypt_failures++;
+-            if (pre_is_video) pc->rtp_video_decrypt_failures++;
+-            if (pre_is_audio) pc->rtp_audio_decrypt_failures++;
+-            pc->rtp_last_decrypt_error = unprotect_result;
+-            peer_connection_diag_log(
+-                "rtp_decrypt_failed failures=%d bytesAfter=%d video=%d audio=%d plainShape=%d streak=%u",
+-                                     pc->rtp_decrypt_failures,
+-                                     pc->agent_ret,
+-                                       pc->rtp_video_decrypt_failures,
+-                                       pc->rtp_audio_decrypt_failures,
+-                                       plain_shape,
+-                                       pc->plaintext_rtp_streak);
+-            break;            }            if (pre_is_video) pc->rtp_video_decrypt_successes++;            if (pre_is_audio) pc->rtp_audio_decrypt_successes++;
+-          }
+-
++          if (pre_is_video) ++pc->rtp_video_decrypt_successes;
++          if (pre_is_audio) ++pc->rtp_audio_decrypt_successes;
+           ssrc = rtp_get_ssrc(pc->agent_buf);
+           RtpPacket* rtp = (RtpPacket*)pc->agent_buf;
+           if (pc->has_negotiated_payload_types && rtp->header.type != pc->receive_video_payload &&
+--- a/extern/libpeer/third_party/mbedtls/include/mbedtls/mbedtls_config.h
++++ b/extern/libpeer/third_party/mbedtls/include/mbedtls/mbedtls_config.h
+@@ -3918,7 +3918,3 @@
+ /** \} name SECTION: Module configuration options */
+ 
+ /* OpenNOW Switch mbedtls overrides */
+-#define MBEDTLS_NO_PLATFORM_ENTROPY
+-#define MBEDTLS_TEST_NULL_ENTROPY
+-#undef MBEDTLS_TIMING_C
+-#undef MBEDTLS_NET_C
+--- a/extern/libpeer/third_party/usrsctp/usrsctplib/user_malloc.h
++++ b/extern/libpeer/third_party/usrsctp/usrsctplib/user_malloc.h
+@@ -33,7 +33,6 @@
+ /* This file has been renamed user_malloc.h for Userspace */
+ #ifndef _USER_MALLOC_H_
+ #define	_USER_MALLOC_H_
+-#define __SWITCH__ 1
+ 
+ /*__Userspace__*/
+ #include <stdlib.h>
+--- a/extern/libpeer/third_party/usrsctp/usrsctplib/user_socketvar.h
++++ b/extern/libpeer/third_party/usrsctp/usrsctplib/user_socketvar.h
+@@ -32,7 +32,6 @@
+ 
+ #ifndef _USER_SOCKETVAR_H_
+ #define _USER_SOCKETVAR_H_
+-#define __SWITCH__ 1
+ 
+ #if defined(__APPLE__)
+ #include <sys/types.h>

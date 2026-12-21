@@ -1,0 +1,13 @@
+#!/bin/sh
+case "$1" in
+  start)
+    start-stop-daemon -S -b -m -p /run/g2-power.pid -x /usr/bin/g2-power
+    # Register the ALSA software playback control before the first key press.
+    ( aplay -q -D default -t raw -r48000 -c2 -f S16_LE -d1 /dev/zero &&
+      amixer -q -c 0 sset Master 80% ) </dev/null >/dev/null 2>&1 &
+    ;;
+  stop)
+    start-stop-daemon -K -p /run/g2-power.pid -x /usr/bin/g2-power -o
+    ;;
+  *) exit 2 ;;
+esac

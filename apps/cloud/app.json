@@ -1,0 +1,9 @@
+{
+  "name": "云原神 · 实验",
+  "id": "glass.cloud",
+  "abi": 1,
+  "version": "0.1.10",
+  "background": {
+    "keep_alive": true
+  }
+}

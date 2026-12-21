@@ -1,0 +1,10 @@
+[
+  {
+    "package": "../apps/bili/build/glass.bili-0.4.0.gapp",
+    "description": "双列推荐、搜索和弹幕。优先播放 480p，支持后台听视频。"
+  },
+  {
+    "package": "../apps/reader/build/glass.reader-1.4.2.gapp",
+    "description": "阅读 TXT 和无加密 EPUB。可调字号、切换夜间主题，自动记住进度。"
+  }
+]

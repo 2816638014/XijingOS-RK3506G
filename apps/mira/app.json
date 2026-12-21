@@ -1,0 +1,7 @@
+{
+  "id": "glass.mira",
+  "name": "澪音",
+  "version": "0.1.5",
+  "abi": 1,
+  "background": {"keep_alive":true,"run":false,"screen_off":false,"playback":false}
+}

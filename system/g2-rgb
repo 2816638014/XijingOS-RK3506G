@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in
+  off) color=000000 ;;
+  red) color=200000 ;;
+  green) color=002000 ;;
+  blue) color=000020 ;;
+  status) cat /sys/bus/spi/devices/spi0.0/rgb; exit ;;
+  *[!0-9a-fA-F]*) exit 2 ;;
+  ??????) color=$1 ;;
+  *) echo 'Usage: g2-rgb red|green|blue|off|status|RRGGBB' >&2; exit 2 ;;
+esac
+if [ "$color" != 000000 ] && [ -e /userdata/.glass-rgb-disabled ]; then
+    echo 'RGB disabled' >&2; exit 3
+fi
+echo "$color" > /sys/bus/spi/devices/spi0.0/rgb

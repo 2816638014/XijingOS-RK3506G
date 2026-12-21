@@ -1,0 +1,21 @@
+diff --git a/drivers/clk/rockchip/clk-rk3506.c b/drivers/clk/rockchip/clk-rk3506.c
+index 639ff439aa6c..cc05cc037174 100644
+--- a/drivers/clk/rockchip/clk-rk3506.c
++++ b/drivers/clk/rockchip/clk-rk3506.c
+@@ -103,9 +103,16 @@ static struct rockchip_cpuclk_rate_table rk3506_cpuclk_rates[] __initdata = {
+ 	RK3506_CPUCLK_RATE(750000000, 1, 5),
+ 	RK3506_CPUCLK_RATE(589824000, 1, 4),
+ 	RK3506_CPUCLK_RATE(400000000, 1, 3),
++	/* 1179.648 MHz V0PLL / 3 and / 6. CCF checks the exact output. */
++	RK3506_CPUCLK_RATE(393216000, 1, 3),
+ 	RK3506_CPUCLK_RATE(200000000, 1, 1),
++	RK3506_CPUCLK_RATE(196608000, 1, 1),
+ };
+ 
++/* Allow the out-of-tree policy to distinguish the stock notifier table. */
++const unsigned int rk3506_g2_v0pll_low_khz = 196608;
++EXPORT_SYMBOL_GPL(rk3506_g2_v0pll_low_khz);
++
+ PNAME(mux_pll_p)				= { "xin24m" };
+ PNAME(gpll_v0pll_v1pll_parents_p)		= { "gpll", "v0pll", "v1pll" };
+ PNAME(gpll_v0pll_v1pll_g_parents_p)		= { "clk_gpll_gate", "clk_v0pll_gate", "clk_v1pll_gate" };

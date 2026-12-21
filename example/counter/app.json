@@ -1,0 +1,12 @@
+{
+  "id": "local.demo.counter",
+  "name": "计数器",
+  "version": "1.2.0",
+  "abi": 1,
+  "background": {
+    "keep_alive": true,
+    "playback": false,
+    "screen_off": false,
+    "run": false
+  }
+}

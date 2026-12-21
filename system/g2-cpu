@@ -1,0 +1,11 @@
+#!/bin/sh
+# Use the BSP policy if present. The fallback driver never changes voltage.
+p=/sys/devices/system/cpu/cpufreq
+[ ! -e /userdata/.glass-fixed-cpu ] || exit 0
+[ -d "$p/policy0" ] || insmod /usr/lib/modules/g2_cpufreq.ko floor_khz=196608 || exit 1
+[ "$(cat "$p/policy0/scaling_driver")" = g2-shared ] || exit 0
+echo 589824 > "$p/policy0/scaling_min_freq"
+echo ondemand > "$p/policy0/scaling_governor" || exit 1
+echo 70 > "$p/ondemand/up_threshold"
+echo 30000 > "$p/ondemand/sampling_rate"
+echo 3 > "$p/ondemand/sampling_down_factor"

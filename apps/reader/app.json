@@ -1,0 +1,12 @@
+{
+  "id": "glass.reader",
+  "name": "墨汀",
+  "version": "1.4.2",
+  "abi": 1,
+  "background": {
+    "keep_alive": true,
+    "screen_off": false,
+    "playback": false,
+    "run": false
+  }
+}

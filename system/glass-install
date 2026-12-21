@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+# Install only the exact bytes approved on-screen. Never import from writable media.
+import sys,os,shutil,io,secrets,subprocess,stat,struct,zipfile
+from pathlib import Path
+sys.path.insert(0,'/usr/lib/glass')
+from gapp import unpack,sha,need,BASE
+
+def main(action,path,approved=''):
+    path=Path(path)
+    need(path.parent==Path('/mnt/sdcard/Apps') and path.suffix.lower()=='.gapp','Apps only')
+    need(os.path.ismount('/mnt/sdcard') and not path.parent.is_symlink(),'TF only')
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+    with os.fdopen(fd,'rb') as f:
+        st=os.fstat(fd)
+        need(stat.S_ISREG(st.st_mode) and st.st_size<=11*1024**2,'bad size')
+        buf=io.BytesIO(f.read(11*1024**2+1))
+    digest=sha(buf.getbuffer())
+    return publish(buf,digest,action,approved)
+
+def publish(buf,digest,action,approved='',expected=None):
+    need(sha(buf.getbuffer())==digest,'payload mismatch')
+    with zipfile.ZipFile(buf) as z:
+        need(all(i.compress_type in (0,8) for i in z.infolist()),'bad compression')
+    m,files=unpack(buf)
+    if expected:need((m['id'],m['version'],m['name'])==expected,'unexpected metadata')
+    if action=='check':
+        print(digest,m['id'],m['name'],m['version'],sep='\n')
+        return
+    need(action=='install' and approved==digest,'package changed')
+    root=Path(BASE)
+    root.mkdir(exist_ok=True)
+    dst=root/m['id']
+    for proc in Path('/proc').glob('[0-9]*/maps'):
+        try:
+            if (str(dst)+'/app.so').encode() in proc.read_bytes():raise ValueError('app in use')
+        except (FileNotFoundError,PermissionError,ProcessLookupError):pass
+    need(not root.is_symlink() and not dst.is_symlink() and (not dst.exists() or (dst/'app.json').is_file()),'bad destination')
+    need(shutil.disk_usage(BASE).free>sum(map(len,files.values()))+1500000,'no space')
+    tmp=root/('.stage-'+secrets.token_hex(8))
+    tmp.mkdir(mode=0o700)
+    try:
+        for k in ('name','abi','version'):files[k]=(str(m[k])+'\n').encode()
+        for name,b in files.items():
+            f=tmp/name
+            f.parent.mkdir(parents=True,exist_ok=True)
+            f.write_bytes(b)
+            need(sha(f.read_bytes())==sha(b),'write failed')
+        (tmp/'app.so').chmod(0o755)
+        os.sync()
+        subprocess.run(['/usr/bin/glassdesk','--publish',tmp.name,m['id']],check=True)
+        os.sync()
+    finally:
+        if tmp.exists():shutil.rmtree(tmp)
+if __name__=='__main__':
+    main(*sys.argv[1:])

@@ -1,0 +1,20 @@
+#!/bin/sh
+pid=/run/glass-watch.pid
+case "$1" in
+ start)
+    if [ -s "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; then exit 0; fi
+    /usr/bin/glass-factory || :
+    /usr/bin/g2-cpu || :
+    /usr/bin/glass-watch </dev/null >/dev/null 2>&1 &
+    echo $! > "$pid"
+    ;;
+ stop)
+    if [ -s "$pid" ]; then
+        kill "$(cat "$pid")" 2>/dev/null || :
+        rm -f "$pid"
+    fi
+    killall -TERM glassdesk 2>/dev/null || :
+    ;;
+ restart) "$0" stop; sleep 1; "$0" start ;;
+ *) exit 2 ;;
+esac

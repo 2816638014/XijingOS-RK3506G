@@ -1,0 +1,12 @@
+{
+  "id": "glass.bili",
+  "name": "哔哩轻看",
+  "version": "0.4.0",
+  "abi": 1,
+  "background": {
+    "keep_alive": true,
+    "screen_off": true,
+    "playback": true,
+    "run": false
+  }
+}

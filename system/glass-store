@@ -1,0 +1,196 @@
+#!/usr/bin/python3
+"""GlassDesk store helper. Only accepts a pinned catalog and validated local application IDs."""
+import sys,os,json,io,re,stat,shutil,base64,ctypes as ct,runpy,fcntl,time
+from pathlib import Path
+sys.path.insert(0,'/usr/lib/glass')
+from gapp import identifier,need,sha,BASE
+store=Path('/run/glass-store')
+apps=Path(BASE)
+tf=Path('/mnt/sdcard')
+nand=Path('/userdata')
+oem=Path('/oem')
+master=Path('/usr/lib/glass')
+def verify(blob):
+    pub=(master/'publisher.pub').read_bytes()
+    need(len(pub)==32 and 64<len(blob)<=1048640,'invalid catalog')
+    lib=ct.CDLL('libcrypto.so.3')
+    ptr=ct.c_void_p;size=ct.c_size_t;data=ct.c_char_p
+    def fn(name,r,*args):
+        f=getattr(lib,name);f.argtypes=args;f.restype=r;return f
+    key=fn('EVP_PKEY_new_raw_public_key_ex',ptr,ptr,data,data,data,size)(None,b'ED25519',None,pub,32)
+    ctx=fn('EVP_MD_CTX_new',ptr)()
+    try:
+        need(key and ctx,'signature unavailable')
+        need(fn('EVP_DigestVerifyInit',ct.c_int,ptr,ptr,ptr,ptr,ptr)(ctx,None,None,None,key)==1,'signature init')
+        need(fn('EVP_DigestVerify',ct.c_int,ptr,data,size,data,size)(ctx,blob[:64],64,blob[64:],len(blob)-64)==1,'bad signature')
+    finally:
+        fn('EVP_MD_CTX_free',None,ptr)(ctx)
+        fn('EVP_PKEY_free',None,ptr)(key)
+    doc=json.loads(blob[64:])
+    need(doc['format']==1 and len(doc['apps'])<=64,'format')
+    entries={}
+    for m in doc['apps']:
+        ident=identifier(m['id'])
+        need(ident not in entries and re.fullmatch('[a-f0-9]{64}',m['sha']) and 0<m['size']<=11*1024**2 and
+             re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',m['version']),'catalog item')
+        icon=base64.b64decode(m.pop('icon'),validate=True)
+        need(len(icon)<=49152 and icon[:8]==b'\x89PNG\r\n\x1a\n' and icon[16:24]==b'\0\0\0P\0\0\0P','icon')
+        entries[ident]=(m,icon)
+    return entries
+def atomic(path,blob):
+    temp=path.with_suffix('.part')
+    temp.write_bytes(blob);os.replace(temp,path)
+def fetch(name,limit,digest=None,only=None):
+    import urllib.request as web
+    class Direct(web.HTTPRedirectHandler):
+        def redirect_request(self,*args):return None
+    cfg=nand/'.glass-store-url'
+    endpoints=[only] if only else (cfg if cfg.is_file() else master/'sources.txt').read_text().splitlines()
+    if not digest:limit=1048640
+    for host in endpoints[:4]:
+        if not re.fullmatch(r'https?://[a-zA-Z0-9._:-]+(/[a-zA-Z0-9_./-]*)?',host):continue
+        try:
+            start=time.monotonic()
+            with web.build_opener(web.ProxyHandler({}),Direct).open(host.rstrip('/')+'/'+name,timeout=3 if not digest else 8) as r:
+                length=int(r.headers['Content-Length'])
+                need(0<length<=limit and (not digest or length==limit),'size')
+                buf=io.BytesIO()
+                while buf.tell()<length:
+                    row=r.read(min(65536,length-buf.tell()))
+                    need(row and time.monotonic()-start<45,'download')
+                    buf.write(row)
+            if digest:need(sha(buf.getbuffer())==digest,'payload hash')
+            else:verify(buf.getvalue())
+            return buf,host
+        except Exception:continue
+    raise ValueError('server unavailable or invalid')
+def refresh(only=None):
+    buf,host=fetch('catalog.v1',1048640,only=only)
+    blob=buf.getvalue()
+    for ident,(m,icon) in verify(blob).items():atomic(store/(ident+'.png'),icon)
+    atomic(store/'catalog.v1',blob)
+    return 'USB' if host.startswith('http://127.0.0.1:') else ('HTTPS' if host.startswith('https:') else 'LAN')
+def change_source(url):
+    import ipaddress,urllib.parse
+    cfg=nand/'.glass-store-url'
+    if not url:
+        cfg.unlink(missing_ok=True)
+        return refresh()
+    url=url.strip().rstrip('/')
+    need(0<len(url)<=256 and url.isascii() and url.isprintable(),'invalid source')
+    if '://' not in url:url='http://'+url
+    addr=urllib.parse.urlsplit(url)
+    need(addr.hostname and (addr.scheme=='https' or (addr.scheme=='http' and
+         ipaddress.ip_address(addr.hostname).is_private)),'use HTTPS or private IP')
+    status=refresh(url)
+    usb='http://127.0.0.1:18706'
+    atomic(cfg,(url+'\n'+(usb+'\n' if url!=usb else '')).encode())
+    return status
+def catalog():
+    file=store/'catalog.v1'
+    return verify(file.read_bytes()) if file.exists() else {}
+def paths(ident):
+    identifier(ident)
+    roots={'cache':[],'data':[],'account':[nand/'.glass-accounts'/ident]}
+    if tf.is_mount():
+        roots['cache'].append(tf/'GlassCache'/ident)
+        roots['data'].append(tf/'GlassData'/ident)
+    if oem.is_mount():
+        roots['cache'].append(oem/'GlassCache'/ident)
+        # Before this version data and cache could share this directory.
+        roots['data'].append(oem/'cache'/ident)
+    legacy={'glass.bili':'.glass-bili','glass.starrail':'.glass-rail-session','glass.cloud':'.glass-cloud-session'}
+    if ident in legacy:roots['account'].append(nand/legacy[ident])
+    return roots
+def safe(path):
+    need(path.is_absolute() and '..' not in path.parts and not path.is_symlink(),'unsafe')
+    for parent in path.parents:
+        need(not parent.is_symlink(),'unsafe parent')
+    if tf in path.parents:
+        need(tf.is_mount(),'TF removed')
+        # Reject a FAT short-name alias or case collision.
+        if path.exists():need(path.name in os.listdir(path.parent),'ambiguous FAT path')
+    if oem in path.parents:need(oem.is_mount(),'cache removed')
+def used(path):
+    safe(path)
+    if not path.is_dir():return 0
+    total=0
+    for parent,dirs,files in os.walk(path,followlinks=False):
+        for name in files:
+            try:s=os.lstat(os.path.join(parent,name))
+            except FileNotFoundError:continue
+            if stat.S_ISREG(s.st_mode):total+=s.st_size
+    return total
+def installed(ident):
+    p=apps/identifier(ident)
+    safe(p)
+    if not p.is_dir():return {}
+    f=p/'app.json';need(not f.is_symlink() and f.stat().st_size<65536,'invalid app')
+    m=json.loads(f.read_bytes());need(m['id']==ident,'invalid id')
+    return m
+def version(v):return tuple(map(int,v.split('.')))
+def idle(ident):
+    path=(str(apps/ident)+'/app.so').encode()
+    for proc in Path('/proc').glob('[0-9]*/maps'):
+        try:need(path not in proc.read_bytes(),'running')
+        except (PermissionError,ProcessLookupError,FileNotFoundError):pass
+def install(ident,h):
+    m=catalog()[identifier(ident)][0]
+    need(m['sha']==h,'changed')
+    current=installed(ident)
+    if current:need(version(current['version'])<version(m['version']),'version')
+    idle(ident)
+    buf,host=fetch(h+'.gapp',m['size'],h)
+    idle(ident)
+    runpy.run_path('/usr/bin/glass-install')['publish'](buf,h,'install',h,(ident,m['version'],m['name']))
+    return host
+def cleanup(ident,flags,remove):
+    need(re.fullmatch('[01]{4}',flags) and (bool(installed(ident)) or (not remove and ident in catalog())),'check selection')
+    idle(ident)
+    roots=paths(ident)
+    if flags[:2]!='00':need((flags[3]=='1')==tf.is_mount(),'changed TF')
+    targets=[p for flag,key in zip(flags,('cache','data','account')) if flag=='1' for p in roots[key]]
+    if remove:targets.append(apps/ident)
+    for p in targets:
+        safe(p)
+        need(not p.exists() or (p.is_dir() and not p.is_mount()),'unexpected directory')
+    for p in targets:
+        if p.exists():
+            safe(p)
+            shutil.rmtree(p)
+    os.sync()
+def inventory():
+    entries=catalog()
+    result=[]
+    for ident in sorted(set(entries)|{p.name for p in apps.iterdir() if not p.name.startswith('.')}):
+        try:
+            local=installed(ident);remote=entries.get(ident,({},None))[0]
+            if not (remote or local):continue
+            item=dict(remote)
+            if local:
+                item.update(id=ident,name=local['name'],local=local['version'],installed=used(apps/ident))
+                item['update']=bool(remote and version(remote['version'])>version(local['version']))
+            for k,dirs in paths(ident).items():item[k]=sum(used(p) for p in dirs)
+            result.append(item)
+        except (ValueError,OSError,KeyError,TypeError,AttributeError):continue
+    return result
+def main(cmd,ident='',arg=''):
+    store.mkdir(mode=0o700,exist_ok=True)
+    lock=(store/'lock').open('a')
+    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    status='ok'
+    try:
+        if cmd=='refresh':status=refresh()
+        elif cmd=='source':status=change_source(arg)
+        elif cmd=='install':install(ident,arg)
+        elif cmd in ('remove','clear'):cleanup(ident,arg,cmd=='remove')
+        else:need(cmd=='list','unknown operation')
+    except Exception as exc:
+        status='offline' if cmd=='refresh' else 'source_error' if cmd=='source' else 'failed'
+        print('store:',cmd,type(exc).__name__,file=sys.stderr)
+    try:items=inventory()
+    except Exception:
+        (store/'catalog.v1').unlink(missing_ok=True)
+        items=inventory();status='failed'
+    print(json.dumps(dict(status=status,items=items,tf=tf.is_mount()),ensure_ascii=False))
+if __name__=='__main__':main(*sys.argv[1:])

@@ -1,0 +1,15 @@
+#!/bin/sh
+trap 'exit 0' TERM INT
+while :; do
+    /usr/bin/glassdesk >/tmp/glass.log 2>&1
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        events=/run/glass-events
+        if [ -f "$events" ] && [ "$(wc -c < "$events")" -ge 24576 ]; then : > "$events"; fi
+        printf '%s process - %d\n' "$(date +%s)" "$rc" >> "$events"
+    fi
+    printf '%s exit=%d\n' "$(date +%s)" "$rc" >> /run/glass-exit.log
+    [ -e /run/g2-low ] && exit 0
+    mv /tmp/glass.log /tmp/glass-previous.log
+    sleep 1
+done

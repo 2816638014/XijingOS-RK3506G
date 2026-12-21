@@ -1,0 +1,90 @@
+#!/bin/sh
+# RK3506G2 only. Both drivers use the same evdev names. The desktop reopens
+# disconnected devices, so we never have to kill an app or stop recording.
+set -eu
+cd /sys/bus/platform
+adc=ff4e8000.adc
+keys="recover-volume-up loder-volume-down g2-power-key"
+scan=devices/$adc/scan
+override=devices/$adc/driver_override
+p=/sys/module/g2_m0/parameters
+die(){ echo "$*" >&2; exit 1; }
+native(){
+    [ -e drivers/rockchip-saradc/$adc ] || return 1
+    for key in $keys; do [ -e drivers/adc_keys/$key ] || return 1; done
+}
+status(){
+    if [ -e "$scan" ]; then cat "$scan"
+    elif native; then echo 'Linux adc_keys'
+    else die 'Incomplete ADC binding'; fi
+}
+restore(){
+    printf '\n' > "$override" || return 1
+    if [ -e drivers/g2-m0-keys/$adc ]; then
+        echo "$adc" > drivers/g2-m0-keys/unbind || return 1
+    fi
+    if [ ! -e drivers/rockchip-saradc/$adc ]; then
+        echo "$adc" > drivers/rockchip-saradc/bind || return 1
+        sleep .3
+    fi
+    for key in $keys; do
+        if [ ! -e drivers/adc_keys/$key ]; then
+            echo "$key" > drivers/adc_keys/bind || [ -e drivers/adc_keys/$key ] || return 1
+        fi
+    done
+    native || return 1
+    if [ -d /sys/module/g2_m0_keys ]; then rmmod g2_m0_keys || return 1; fi
+}
+rollback(){
+    trap - EXIT HUP INT TERM
+    restore || echo 'ADC rollback incomplete. Retry g2-m0-keys off.' >&2
+}
+heartbeat(){ sed -n 's/^alive=1 ticks=\([0-9]*\) .*/\1/p' "$p/status"; }
+healthy(){
+    a=$(heartbeat)
+    sleep .15
+    b=$(heartbeat)
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && grep -q '^valid=1 ' "$scan"
+}
+op=${1:-status}
+case "$op" in
+    status) status; exit;;
+    on|off|recover) ;;
+    *) echo 'usage: g2-m0-keys on|off|status' >&2; exit 2;;
+esac
+exec 9>/run/g2-m0-keys.lock
+flock -n 9 || die 'ADC change in progress'
+case "$(cat "$override")" in
+    '(null)'|''|g2-m0-keys) ;;
+    *) die 'ADC has another owner';;
+esac
+case "$op" in
+    on)
+        if [ -e "$scan" ]; then healthy || die 'Unhealthy scan'; status; exit; fi
+        native || die 'Restore native keys first'
+        [ -r "$p/low_voltage" ] && grep -q '^selftest=1 ' "$p/low_voltage" || die 'Run g2-m0 start first'
+        [ "$(cat /sys/class/backlight/backlight/bl_power)" = 0 ] || die 'Wake screen first'
+        pidof g2-power >/dev/null || die 'Missing power guard'
+        [ ! -e /run/g2-low ] || die 'Low power shutdown'
+        [ -d /sys/module/g2_m0_keys ] || insmod /usr/lib/modules/g2_m0_keys.ko
+        trap rollback EXIT
+        trap 'exit 1' HUP INT TERM
+        echo g2-m0-keys > "$override"
+        for key in $keys; do echo "$key" > drivers/adc_keys/unbind; done
+        echo "$adc" > drivers/rockchip-saradc/unbind
+        echo "$adc" > drivers/g2-m0-keys/bind
+        healthy && grep -q ' keys=0 ' "$scan" || die 'Scan unavailable or key held'
+        trap - EXIT HUP INT TERM
+        ;;
+    recover)
+        [ -e "$scan" ] || exit 0
+        if healthy; then exit 0; fi
+        # A stalled core must be held by the main driver before handing
+        # SARADC back. A battery transaction times out and gates it.
+        cat "$p/battery" >/dev/null || :
+        if healthy; then exit 0; fi
+        restore || die 'ADC recovery failed'
+        ;;
+    off) restore || die 'ADC restore failed';;
+esac
+status

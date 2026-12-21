@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+root=/userdata/GlassApps
+grep -q ' /userdata ' /proc/mounts || exit 0
+test ! -L "$root" || exit 1
+umask 022
+mkdir -p "$root"
+if grep -q ' /oem ' /proc/mounts; then
+    mkdir -p /oem/cache
+    chmod 700 /oem/cache
+fi
+[ -f /userdata/.glass-factory-v3 ] && exit 0
+# Install the bundled read-only images on first start only. The MTP inbox is never executed here.
+for id in glass.reader glass.bili; do
+    [ -f "/usr/share/glass-factory/$id/app.so" ] || exit 1
+    if [ ! -e "$root/$id" ] && [ ! -L "$root/$id" ]; then
+        temp=$(mktemp -d "$root/.factory.XXXXXX")
+        cp -R "/usr/share/glass-factory/$id/." "$temp/"
+        mv "$temp" "$root/$id"
+    fi
+done
+touch /userdata/.glass-factory-v3

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Manual lab session. Boot and emergency shutdown do not depend on the MCU.
+set -eu
+p=/sys/module/g2_m0/parameters
+case "${1:-status}" in
+ start)
+    if [ -d "$p" ]; then cat "$p/status"; exit; fi
+    if [ -e /run/g2-m0-used ]; then echo 'Reboot before a second TCM load.' >&2; exit 1; fi
+    [ "$(cat /sys/class/power_supply/g2-storage/model_name)" = CW2217-1S-voltage-estimate ] || exit 1
+    [ "$(cat /sys/bus/i2c/devices/2-0064/name)" = cw2217-storage ] || exit 1
+    [ -e /sys/module/g2_cpufreq ] || exit 1
+    sync
+    insmod /usr/lib/modules/g2_m0.ko run=1
+    touch /run/g2-m0-used
+    if ! cat "$p/status" "$p/battery"; then rmmod g2_m0; exit 1; fi
+    ;;
+ stop)
+    if [ -d /sys/module/g2_m0_keys ]; then /usr/bin/g2-m0-keys off; fi
+    if [ -d "$p" ]; then rmmod g2_m0;touch /run/g2-m0-used;fi
+    ;;
+ status)
+    if [ ! -d "$p" ]; then echo inactive;exit 0;fi
+    cat "$p/status"
+    ;;
+ sample) cat "$p/battery";;
+ alert) cat "$p/battery" "$p/low_voltage";;
+ keys) exec /usr/bin/g2-m0-keys "${2:-status}";;
+ *) echo "usage: g2-m0 start|stop|status|sample|alert|keys [on|off|status]" >&2; exit 2;;
+esac

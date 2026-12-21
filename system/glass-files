@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Unprivileged paths only. TF regular files, no overwrite, no recursive removal."""
+from pathlib import Path
+import os,sys,shutil,ctypes,stat
+root=Path('/mnt/sdcard')
+reserved={'glassdata','glasscache','glassapps','system volume information','lost.dir','$recycle.bin'}
+def require(test):
+    if not test:raise ValueError('Invalid TF file operation')
+def check(path):
+    require(root.is_mount() and not root.is_symlink())
+    p=Path(path);parts=p.relative_to(root).parts
+    require(not parts or parts[0].casefold() not in reserved)
+    current=root
+    for component in parts:
+        require(component[0]!='.' and not component.endswith((' ','.')) and component in os.listdir(current))
+        current=current/component
+        require(not current.is_symlink() and current.stat().st_dev==root.stat().st_dev)
+    return current
+def name(directory,new):
+    require(new and new[0]!='.' and not new.endswith((' ','.')) and new.isprintable() and not set(new).intersection('/\\:*?"<>|'))
+    require(directory!=root or new.casefold() not in reserved)
+    dst=directory/new
+    require(not dst.is_symlink() and not dst.exists())
+    return dst
+def main(cmd,source,target):
+    src=check(source)
+    if cmd=='mkdir':
+        name(src,target).mkdir()
+        return
+    require(src.is_file())
+    if cmd=='delete':
+        src.unlink()
+        return
+    require(cmd in ('move','rename','copy'))
+    dst=name(src.parent,target) if cmd=='rename' else name(check(target),src.name)
+    if cmd=='copy':
+        require(shutil.disk_usage(root).free>src.stat().st_size+1048576)
+        with src.open('rb') as a,dst.open('xb') as b:
+            try:
+                shutil.copyfileobj(a,b,262144)
+                b.flush();os.fsync(b.fileno())
+            except Exception:
+                if os.path.samestat(os.fstat(b.fileno()),dst.stat()):dst.unlink()
+                raise
+    else:
+        require(ctypes.CDLL(None).renameat2(-100,os.fsencode(src),-100,os.fsencode(dst),1)==0)
+if __name__=='__main__':
+    try:main(*sys.argv[1:])
+    except Exception:sys.exit(1)

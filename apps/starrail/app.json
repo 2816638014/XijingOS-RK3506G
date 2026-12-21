@@ -1,0 +1,9 @@
+{
+  "name": "云星铁 · 实验",
+  "id": "glass.starrail",
+  "abi": 1,
+  "version": "0.1.2",
+  "background": {
+    "keep_alive": true
+  }
+}
