@@ -1,0 +1,26 @@
+[
+  {
+    "package": "../apps/bili/build/glass.bili-0.4.0.gapp",
+    "description": "双列推荐、搜索和弹幕。优先播放 480p，支持后台听视频。"
+  },
+  {
+    "package": "../apps/reader/build/glass.reader-1.4.2.gapp",
+    "description": "阅读 TXT 和无加密 EPUB。可调字号、切换夜间主题，自动记住进度。"
+  },
+  {
+    "package": "../apps/lamp/build/glass.lamp-1.0.0.gapp",
+    "description": "控制板载 RGB 灯。需在系统设置中允许应用使用灯珠。"
+  },
+  {
+    "package": "../apps/mira/build/glass.mira-0.1.5.gapp",
+    "description": "八千代桌宠，支持触摸互动、语音和字幕。对话需自行配置服务。"
+  },
+  {
+    "package": "../apps/cloud/build/glass.cloud-0.1.10.gapp",
+    "description": "非官方云原神串流实验版，推荐 360p。排队可能消耗时长或余额。"
+  },
+  {
+    "package": "../apps/starrail/build/glass.starrail-0.1.2.gapp",
+    "description": "非官方实验版。目前无法进入游戏，游戏内登录错误 1001_2，请勿付费重试。"
+  }
+]

@@ -4,6 +4,12 @@
 
 [用 AI 开发应用](docs/APPS.md) · [应用接口](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
 
+## 下载与安装
+
+[最新应用包](https://github.com/2816638014/XijingOS-RK3506G/releases/latest) · [RK3506G2 NAND 专用整机镜像](https://github.com/2816638014/XijingOS-RK3506G/releases/tag/v1.0.0) · [商店升级与离线安装](store/README.md)
+
+打开「应用商店」即可从 GitHub Releases 获取签名目录，选中应用后才下载对应的 `.gapp`。只安装应用无需下载镜像或厂商 SDK。**整机镜像会重写 NAND 分区及用户数据**，只适用于本项目定制板，详见[镜像说明](docs/IMAGE.md)。
+
 ## 实机截图
 
 | 桌面与电量小组件 | 澪音 · 八千代桌宠 | 功耗分析 |
@@ -57,7 +63,7 @@ python3 glass.py check example/counter/build/local.demo.counter-1.2.0.gapp
 
 ## 发布范围
 
-本仓库提供 Linux 软件源码、工具链准备脚本、构建工具、接口说明和测试。只有编译底层系统时才需按[系统环境指南](docs/VENDOR.md)另行准备厂商 SDK。本仓库不提供完整编译器发行包、板级设备树和可刷写镜像。无 PCB、网表、原理图、账号、密钥、私人媒体或设备备份。不要直接用这些板级服务替换另一块开发板的系统。
+本仓库提供 Linux 软件源码、工具链准备脚本、构建工具、接口说明和测试。只有编译底层系统时才需按[系统环境指南](docs/VENDOR.md)另行准备厂商 SDK。源码树不含完整编译器发行包或板级设备树源文件。发布镜像含启动所需的编译后设备树。无 PCB、网表、原理图、个人账号、私钥、私人媒体或设备备份。不要直接用这些板级服务替换另一块开发板的系统。
 
 运行 `bash tools/test-host.sh` 可在 Linux 主机测试息屏 Wi-Fi、充电事件和电量采样。测试使用模拟状态与合成数据，不访问设备。
 

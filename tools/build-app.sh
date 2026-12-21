@@ -13,7 +13,7 @@ if [[ "$app" = "$here/apps/mira" ]]; then
         test -s "$app/$f" || { echo "Supply authorized pet assets first: $f" >&2; exit 1; }
     done
 fi
-flags=(-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -marm)
+flags=("-ffile-prefix-map=$here=." "-ffile-prefix-map=$app=./app" -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -marm)
 if [[ -z "${G2_HOST:-}${G2_SDK:-}${G2_APP_SDK:-}" ]]; then
     bash "$here/tools/prepare-app.sh" --cached
     prefix=arm-linux-gnueabihf-

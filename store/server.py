@@ -12,11 +12,13 @@ class Handler(BaseHTTPRequestHandler):
         if not ip.is_loopback and ip not in self.server.allowed:
             self.send_error(403);return
         name=self.path[1:] if self.path.startswith('/') else ''
-        if name!='catalog.v1' and not re.fullmatch('[a-f0-9]{64}[.]gapp',name):
+        if name!='catalog.v1' and not re.fullmatch(r'[a-z0-9_.-]{1,90}\.gapp',name):
             self.send_error(404);return
         if name!='catalog.v1':
             current=json.loads((folder/'catalog.v1').read_bytes()[64:])
-            if name[:-5] not in {x['sha'] for x in current['apps']}:
+            listed={(x['id']+'-'+x['version'] if x.get('release') else x['sha'])+'.gapp'
+                    for x in current['apps']}
+            if name not in listed:
                 self.send_error(404);return
         path=folder/name
         if path.is_symlink() or not path.is_file():self.send_error(404);return
@@ -32,7 +34,9 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--lan',default='127.0.0.1/32')
     p.add_argument('--port',type=int,default=18706)
+    p.add_argument('--folder',type=Path,default=folder,help='Mirror a local release without a signing key')
     opt=p.parse_args()
+    folder=opt.folder.resolve()
     link=ipaddress.ip_interface(opt.lan)
     if link.version!=4 or not link.network.is_private:raise ValueError('Use a private LAN')
     servers=[]

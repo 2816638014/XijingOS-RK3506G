@@ -33,6 +33,7 @@ def verify(blob):
         ident=identifier(m['id'])
         need(ident not in entries and re.fullmatch('[a-f0-9]{64}',m['sha']) and 0<m['size']<=11*1024**2 and
              re.fullmatch(r'\d{1,4}\.\d{1,4}\.\d{1,4}',m['version']),'catalog item')
+        if 'release' in m:need(re.fullmatch(TAG,m['release']),'tag')
         icon=base64.b64decode(m.pop('icon'),validate=True)
         need(len(icon)<=49152 and icon[:8]==b'\x89PNG\r\n\x1a\n' and icon[16:24]==b'\0\0\0P\0\0\0P','icon')
         entries[ident]=(m,icon)
@@ -40,35 +41,70 @@ def verify(blob):
 def atomic(path,blob):
     temp=path.with_suffix('.part')
     temp.write_bytes(blob);os.replace(temp,path)
-def fetch(name,limit,digest=None,only=None):
-    import urllib.request as web
+OFFICIAL='https://github.com/2816638014/XijingOS-RK3506G/releases/latest/download'
+USB='http://127.0.0.1:18706'
+TAG=r'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}'
+def allowed_redirect(old,new):
+    from urllib.parse import urlsplit
+    a,b=urlsplit(old),urlsplit(new)
+    if a.scheme!='https' or a.netloc!='github.com' or a.query or a.fragment:return False
+    name=a.path.rsplit('/',1)[-1]
+    if not re.fullmatch(r'catalog\.v1|[A-Za-z0-9_.-]+\.gapp',name):return False
+    base=OFFICIAL.removesuffix('latest/download')
+    tagged=re.escape(base+'download/')+TAG+'/'+re.escape(name)
+    if old==OFFICIAL+'/'+name and re.fullmatch(tagged,new):return True
+    return bool((old==OFFICIAL+'/'+name or re.fullmatch(tagged,old)) and
+                b.scheme=='https' and b.netloc=='release-assets.githubusercontent.com'
+                and b.path.startswith('/github-production-release-asset/') and not b.fragment)
+def fetch(name,limit,digest=None,only=None,release=''):
+    import urllib.request as web,ssl
     class Direct(web.HTTPRedirectHandler):
-        def redirect_request(self,*args):return None
+        def redirect_request(self,req,fp,code,msg,headers,url):
+            if allowed_redirect(req.full_url,url):
+                return super().redirect_request(req,fp,code,msg,headers,url)
+            return None
     cfg=nand/'.glass-store-url'
     endpoints=[only] if only else (cfg if cfg.is_file() else master/'sources.txt').read_text().splitlines()
     if not digest:limit=1048640
     for host in endpoints[:4]:
+        host=host.rstrip('/')
         if not re.fullmatch(r'https?://[a-zA-Z0-9._:-]+(/[a-zA-Z0-9_./-]*)?',host):continue
         try:
+            base=host
+            if release and host==OFFICIAL:
+                need(re.fullmatch(TAG,release),'tag')
+                base=host.removesuffix('latest/download')+'download/'+release
+            handlers=[web.ProxyHandler({}),Direct()]
+            if host.startswith('https:'):
+                ca=Path('/usr/share/glass/web-ca.pem')
+                ctx=ssl.create_default_context(cafile=str(ca) if ca.is_file() else None)
+                handlers.append(web.HTTPSHandler(context=ctx))
             start=time.monotonic()
-            with web.build_opener(web.ProxyHandler({}),Direct).open(host.rstrip('/')+'/'+name,timeout=3 if not digest else 8) as r:
-                length=int(r.headers['Content-Length'])
-                need(0<length<=limit and (not digest or length==limit),'size')
+            with web.build_opener(*handlers).open(base+'/'+name,timeout=15 if digest else 7) as r:
+                length=r.headers.get('Content-Length')
+                need(r.status==200 and (length is None or 0<int(length)<=limit),'size')
                 buf=io.BytesIO()
-                while buf.tell()<length:
-                    row=r.read(min(65536,length-buf.tell()))
-                    need(row and time.monotonic()-start<45,'download')
+                while True:
+                    row=r.read(min(65536,limit+1-buf.tell()))
+                    if not row:break
                     buf.write(row)
-            if digest:need(sha(buf.getbuffer())==digest,'payload hash')
+                    need(buf.tell()<=limit and time.monotonic()-start<(150 if digest else 25),'download')
+                need(length is None or buf.tell()==int(length),'truncated')
+            if digest:need(buf.tell()==limit and sha(buf.getbuffer())==digest,'payload hash')
             else:verify(buf.getvalue())
             return buf,host
         except Exception:continue
     raise ValueError('server unavailable or invalid')
+def package(m):
+    tag=m.get('release','')
+    name=(m['id']+'-'+m['version'] if tag else m['sha'])+'.gapp'
+    return fetch(name,m['size'],m['sha'],release=tag)
 def refresh(only=None):
     buf,host=fetch('catalog.v1',1048640,only=only)
     blob=buf.getvalue()
     for ident,(m,icon) in verify(blob).items():atomic(store/(ident+'.png'),icon)
     atomic(store/'catalog.v1',blob)
+    if host==OFFICIAL:return 'GitHub'
     return 'USB' if host.startswith('http://127.0.0.1:') else ('HTTPS' if host.startswith('https:') else 'LAN')
 def change_source(url):
     import ipaddress,urllib.parse
@@ -83,7 +119,7 @@ def change_source(url):
     need(addr.hostname and (addr.scheme=='https' or (addr.scheme=='http' and
          ipaddress.ip_address(addr.hostname).is_private)),'use HTTPS or private IP')
     status=refresh(url)
-    usb='http://127.0.0.1:18706'
+    usb=USB
     atomic(cfg,(url+'\n'+(usb+'\n' if url!=usb else '')).encode())
     return status
 def catalog():
@@ -140,7 +176,7 @@ def install(ident,h):
     current=installed(ident)
     if current:need(version(current['version'])<version(m['version']),'version')
     idle(ident)
-    buf,host=fetch(h+'.gapp',m['size'],h)
+    buf,host=package(m)
     idle(ident)
     runpy.run_path('/usr/bin/glass-install')['publish'](buf,h,'install',h,(ident,m['version'],m['name']))
     return host

@@ -1,0 +1,2 @@
+https://github.com/2816638014/XijingOS-RK3506G/releases/latest/download
+http://127.0.0.1:18706

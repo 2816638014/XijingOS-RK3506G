@@ -5,14 +5,25 @@ root=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(root/'tools'))
 import gapp
 here=root/'store'
-pub=here/'public'
-key=here/'private'/'publisher.pem'
-trust=here/'publisher.pub'
 def run(*args):
     return subprocess.check_output(['openssl',*map(str,args)])
-def build(export=False):
-    key.parent.mkdir(mode=0o700,exist_ok=True)
-    pub.mkdir(exist_ok=True)
+def build(export=False,tag=None,signing_key=None):
+    import re
+    key=here/'private'/'publisher.pem'
+    trust=here/'publisher.pub'
+    pub=here/'public'
+    manifest=here/'apps.json'
+    if tag or signing_key:
+        gapp.need(tag and re.fullmatch(r'v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}',tag) and
+                  signing_key and signing_key.is_file(),'supply --release vX.Y.Z and --signing-key FILE')
+        key=signing_key
+        trust=here/'official.pub'
+        gapp.need(gapp.sha(trust.read_bytes())=='d726044614143f662b57dde6463103f564e98506581b752d339c1a1a095816a3','official public key')
+        manifest=here/'release-apps.json'
+        pub=root/'build'/('release-'+tag)
+        gapp.need(not export and not pub.exists(),'release folder must be new, omit --export')
+    else:key.parent.mkdir(mode=0o700,exist_ok=True)
+    pub.mkdir(parents=True,exist_ok=True)
     if not key.exists():
         if trust.exists():raise SystemExit('Original publisher key missing. Do not rotate silently.')
         run('genpkey','-algorithm','ED25519','-out',key)
@@ -20,9 +31,9 @@ def build(export=False):
     der=run('pkey','-in',key,'-pubout','-outform','DER')
     if len(der)!=44 or der[:12].hex()!='302a300506032b6570032100':raise ValueError('Expected Ed25519')
     if trust.exists() and trust.read_bytes()!=der[-32:]:raise ValueError('Publisher mismatch')
-    trust.write_bytes(der[-32:])
+    if not tag:trust.write_bytes(der[-32:])
     entries={}
-    for item in json.loads((here/'apps.json').read_text(encoding='utf8')):
+    for item in json.loads(manifest.read_text(encoding='utf8')):
         file=(here/item['package']).resolve()
         gapp.need(root in file.parents and file.suffix=='.gapp','package outside GlassDesk')
         blob=file.read_bytes()
@@ -35,7 +46,8 @@ def build(export=False):
         h=gapp.sha(blob)
         entries[app]=dict(id=app,name=meta['name'],version=meta['version'],size=len(blob),body=sum(map(len,files.values())),sha=h,
                           description=desc,icon=base64.b64encode(files['icon.png']).decode())
-        target=pub/(h+'.gapp')
+        if tag:entries[app]['release']=tag
+        target=pub/((app+'-'+meta['version'] if tag else h)+'.gapp')
         if not target.exists() or gapp.sha(target.read_bytes())!=h:
             tmp=target.with_suffix('.part');tmp.write_bytes(blob);os.replace(tmp,target)
         print(meta['id'],meta['version'],len(blob))
@@ -70,4 +82,7 @@ def build(export=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--export',action='store_true',help='Create a new static upload directory containing only current releases')
-    build(parser.parse_args().export)
+    parser.add_argument('--release',help='Official GitHub release tag vX.Y.Z')
+    parser.add_argument('--signing-key',type=Path,help='Existing official Ed25519 signing key outside the checkout')
+    args=parser.parse_args()
+    build(args.export,args.release,args.signing_key)
