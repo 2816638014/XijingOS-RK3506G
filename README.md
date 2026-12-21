@@ -4,6 +4,23 @@
 
 [用 AI 开发应用](docs/APPS.md) · [应用接口](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
 
+## 实机截图
+
+| 桌面与电量小组件 | 澪音 · 八千代桌宠 | 功耗分析 |
+| :---: | :---: | :---: |
+| [![桌面上的电量、应用图标和亮度滑条](docs/screenshots/desktop.png)](docs/screenshots/desktop.png) | [![澪音的桌宠时钟与悬浮对话按钮](docs/screenshots/pet.png)](docs/screenshots/pet.png) | [![十分钟内的电池净功率、电量与运行应用数](docs/screenshots/monitor.png)](docs/screenshots/monitor.png) |
+
+<details>
+<summary>查看更多实机截图 · 应用管理、多任务与计算器</summary>
+
+| 应用管理 | 多任务 | 计算器 |
+| :---: | :---: | :---: |
+| [![已安装应用的本体和缓存大小](docs/screenshots/manager.png)](docs/screenshots/manager.png) | [![多任务中的驻留应用和内存占用](docs/screenshots/multi.png)](docs/screenshots/multi.png) | [![计算器中输入的 3506](docs/screenshots/calculator.png)](docs/screenshots/calculator.png) |
+
+</details>
+
+截图直接采自 RK3506G2 的显示缓冲区。为隐藏网络名称，统一截取顶部状态栏以下的 480 × 800 区域。点击图片可查看原图。
+
 ## 先编译一个应用
 
 仓库已包含约 60 MiB 应用依赖。只写应用，下载本仓库并安装 Ubuntu 通用工具即可。使用 Ubuntu 22.04 或对应 WSL 2，在项目根目录执行以下命令。
