@@ -2,7 +2,7 @@
 
 为 RK3506G2 编写的嵌入式 Linux 桌面和应用开发套件。桌面使用 LVGL 9.1，通过 DRM/KMS 输出到 480 × 854 竖屏。应用以 C 或 C++ 编写，编译成 ARM32 插件后打包成 `.gapp`。
 
-[搭建开发环境](docs/BUILD.md) · [应用 SDK](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
+[补齐厂商 SDK 与工具链](docs/VENDOR.md) · [局部编译](docs/BUILD.md) · [应用 SDK](sdk/README.md) · [系统接口](docs/SYSTEM.md) · [云游戏](docs/CLOUD.md) · [应用商店](store/README.md)
 
 ## 从哪里开始
 
@@ -14,7 +14,7 @@
 | 分析功耗 | [采样和调度](src/energy.inc)、[息屏联网](src/standby.inc)、[CSV 分析](tools/analyze-power.py) |
 | 管理应用 | [包校验](tools/gapp.py)、[设备安装器](system/glass-install)、[签名目录](store/publish.py) |
 
-应用开发只需要配套工具链、LVGL 接口文件和本仓库。首次准备见[构建指南](docs/BUILD.md)。之后可在仓库根目录直接操作。
+只做应用开发时，可以从厂商 SDK 提取三项依赖，用独立工具链生成 LVGL 9.1 接口文件，省去整机编译。请先完成[应用开发环境准备](docs/VENDOR.md)，然后在仓库根目录执行下列命令。
 
 ```bash
 python3 glass.py new org.example.notes 我的笔记
@@ -31,7 +31,7 @@ python3 glass.py check apps/org.example.notes/build/org.example.notes-1.0.0.gapp
 | 流影、听澜、拾音、拾光 | [本地媒体](src/media.cpp) | FFmpeg 软件解码，RGA 辅助缩放、旋转和色彩转换。建议 360p 或 480p |
 | 墨汀 | [TXT、EPUB 阅读器](apps/reader) | 支持 UTF-8、GBK 和无加密 EPUB，主要面向文字 |
 | 哔哩轻看 | [非官方视频客户端](apps/bili) | 推荐、搜索、播放、弹幕。平台接口可能变化 |
-| 澪音 | [语音对话、桌宠和素材转换工具](apps/mira/README.md) | 自备获授权的角色素材与 API 配置 |
+| 澪音 | [语音对话、桌宠和素材转换工具](apps/mira/README.md) | 内置月见八千代的转换素材、触摸互动与角色配置。语音和对话接口需自行配置 |
 | 云原神 · 实验 | [客户端与串流进程](apps/cloud) | 曾在本项目上进入游戏。单指操作，画面与声音表现受网络和软解性能影响 |
 | 云星铁 · 实验 | [独立应用与共用串流适配](apps/starrail) | **无法进入游戏**。可到云端画面，但游戏内登录报 `1001_2`，原因未确认 |
 

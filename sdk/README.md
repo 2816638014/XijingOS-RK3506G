@@ -1,6 +1,6 @@
 # GlassDesk 应用开发接口 v1
 
-在项目根目录使用 Windows Python 3 和 adb。请先按[工具链指南](../docs/BUILD.md)准备 WSL Ubuntu-22.04 和配套 LVGL，编译目标为 ARMv7 Cortex-A7、hard-float、LVGL 9.1。普通应用无需重编 Linux、桌面或 FFmpeg。
+在项目根目录使用 Windows Python 3 和 adb。请先按[工具链指南](../docs/VENDOR.md)准备 WSL Ubuntu-22.04 和配套 LVGL，编译目标为 ARMv7 Cortex-A7、hard-float、LVGL 9.1。普通应用无需重编 Linux、桌面或 FFmpeg。
 
 ```powershell
 python glass.py new org.example.meter 计数测试

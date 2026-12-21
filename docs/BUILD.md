@@ -1,5 +1,7 @@
 # 开发环境与局部编译
 
+首次使用请先读[厂商资料补全指南](VENDOR.md)。只写普通应用可选路线 A，完成后直接跳至第 2 节。修改桌面、云游戏串流进程或系统服务请走路线 B。
+
 ## 1. 准备 BSP
 
 参考环境是 Ubuntu 22.04 或同版 WSL 2，Vanxoak RK3506 Linux 6.1 SDK v1.2.0 IoT EVM，Buildroot 目标 `rockchip_hd_rk3506g_evm_nand`。从[核心板厂商教程](https://vanxoak.yuque.com/wb353n/hd-rk3506-evm)获取匹配的 SDK 与板型配置。按厂商流程完成首次 Buildroot 编译，保留输出目录里的目标文件。建议将 BSP 放在 Linux 文件系统的无空格路径下。
@@ -28,7 +30,7 @@ export G2_HOST="$HOME/arm-buildroot-linux-gnueabihf_sdk-buildroot"
 "$G2_HOST/bin/arm-linux-gcc" -print-sysroot
 ```
 
-普通应用脚本优先选 `G2_HOST`，其次选 `G2_SDK/buildroot/output/latest/host`，最后查找上述默认目录。换开发机时需同时带上匹配的 `build/include/lvgl` 和 `build/libglasslv.so`。编译普通 Buildroot 工程可以在专用终端执行 `source "$G2_HOST/environment-setup"`。桌面和内核脚本自行选择工具链，建议使用干净的终端。
+参考独立工具链内置的是 LVGL 8.4。应用需要本项目的 LVGL 9.1 配置，可通过[轻量构建脚本](../tools/prepare-app.sh)或已完成的 BSP 生成。普通应用脚本优先选 `G2_HOST`，其次选 `G2_SDK/buildroot/output/latest/host`，最后查找上述默认目录。若要复用链接环境，路线 A 保留整个 `build/app-sdk`，路线 B 保留 `build/include/lvgl` 和 `build/libglasslv.so`。编译普通 Buildroot 工程可以在专用终端执行 `source "$G2_HOST/environment-setup"`。桌面和内核脚本自行选择工具链，建议使用干净的终端。
 
 ## 2. 编译和验证应用
 
