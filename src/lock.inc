@@ -40,7 +40,8 @@ void update(int64_t t){
     const char* days[]={"日","一","二","三","四","五","六"};
     change(timeText,tm.tm_year>=124?hh:"--:--");
     change(date,tm.tm_year>=124?to_string(tm.tm_mon+1)+"月"+to_string(tm.tm_mday)+"日   星期"+days[tm.tm_wday]:"等待网络校时");
-    string n=read1(BAT+"capacity"),state=read1(BAT+"status");
+    auto pack=battery::sample();
+    string n=pack.text(),state=battery::state(pack);
     change(battery,(state=="Charging"?"充电中  ":state=="Full"?"已充满  ":string())+(n.empty()?"--":n)+"%");
     int v=n.empty()?100:atoi(n.c_str());
     lv_obj_set_style_text_color(battery,lv_color_hex(v<=10?0xff676a:v<=20?0xffd248:WHITE),0);

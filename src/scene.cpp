@@ -22,6 +22,7 @@ using Drag=function<void(int,int)>;
 constexpr int WHITE=0xffffff,SOFT=0xcfe1ff,INK=0x112344;
 int BLUE=0x489dff;
 const string BL="/sys/class/backlight/backlight/brightness",BAT="/sys/class/power_supply/g2-storage/";
+#include "battery.inc"
 const char *icons[]={"video","photo","rec","music","files","calc","timer","light","files","gear"};
 const char *titles[]={"流影","拾光","拾音","听澜","文件","计算器","计时器","灯光","应用商店","设置"};
 enum {HOME=10,PANEL,LIB,VIEW,PLAY,OTHER,APP,NET,CONFIRM_NET,INPUT,REMOVE_APP,TASKS,WIDGET,PACKAGE,THEME,STORE,SETTINGS,DEVICE,GUIDE,BROWSE,FILEOPS,POWER_LOG,ACTIVITY,INBOX,LOCK_PREFS,STAND_PREFS};
@@ -218,7 +219,9 @@ void status(){
     if(wifiBtn)lv_obj_set_style_bg_color(wifiBtn,lv_color_hex(on?BLUE:0x485370),0);
     src(netIcon,tex(on?"wifi":"nowifi"));
     static int lastBat=100;
-    string reading=read1(BAT+"capacity");
+    auto pack=battery::sample();
+    string reading=pack.text();
+    auto mode=battery::state(pack);
     if(!reading.empty())lastBat=clamp(atoi(reading.c_str()),0,100);
     int bat=lastBat;
     if(qa&&exists("/run/glass.battery"))bat=clamp(atoi(read1("/run/glass.battery").c_str()),0,100);
@@ -227,12 +230,12 @@ void status(){
     lv_obj_set_style_text_color(power,lv_color_hex(tint),0);
     static bool warned;
     if(bat>4)warned=false;
-    if(bat<=2&&!warned&&exists(BAT+"capacity")){
+    if(bat<=2&&!warned&&(qa||mode=="Discharging")&&!reading.empty()){
         warned=true;inbox::post("电池","电量极低，请接入电源","charge",0xff667d);Obj o=block(22,56,436,112,29,0x7e1530,247,lv_layer_top());
         label(0,10,436,50,"电量极低  "+to_string(bat)+"%",24,WHITE,1,o);
         label(0,58,436,38,"请立即接入电源并保存工作",19,WHITE,1,o);lv_obj_delete_delayed(o,7500);
     }
-    bool plug=read1(BAT+"status")=="Charging";change(power,to_string(bat)+"%");
+    bool plug=mode=="Charging";change(power,to_string(bat)+"%");
     width(batIcon,max(3,bat*26/100));
     if(plug)lv_obj_remove_flag(charging,LV_OBJ_FLAG_HIDDEN);else lv_obj_add_flag(charging,LV_OBJ_FLAG_HIDDEN);
 }

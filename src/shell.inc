@@ -134,9 +134,11 @@ void widgets(){
 void widgetInfo(){
     if(!statline)return;
     if(widget==1){
-        int n=clamp(atoi(read1(BAT+"capacity").c_str()),0,100);char b[90];
+        auto pack=battery::sample();int n=max(0,pack.percent);char b[90];
         snprintf(b,sizeof b,"%d%%     %.2f V",n,atof(read1(BAT+"voltage_now").c_str())/1e6);
-        change(chargeText,b);change(statline,read1(BAT+"status")=="Charging"?"正在充电":n==100?"电量已满":"电池电量估算");
+        change(chargeText,pack.percent<0?"--":b);
+        auto state=battery::state(pack);
+        change(statline,state=="Full"?"电量已满":state=="Charging"?"正在充电":pack.reserve?"低电量省电":state=="Discharging"?"正在放电":"电池电量估算");
         width(statbar,n*263/100);
     }else{
         change(chargeText,memoryInfo());

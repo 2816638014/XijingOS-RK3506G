@@ -9,6 +9,32 @@ static void replace(int fd, const char *s)
     assert(ftruncate(fd, 0) == 0);
     assert(pwrite(fd, s, strlen(s), 0) == (ssize_t)strlen(s));
 }
+static void test_meter(void)
+{
+    struct meter m;
+    meter_begin(&m, 0, 3700000, 360000, -1, 0);
+    double start = m.q;
+    for (int j = 1; j <= 100; ++j)
+        meter_tick(&m, j * 100, 3700000, 360000);
+    assert(m.q == start + 1000);
+    meter_tick(&m, 20000, 3700000, 360000);
+    assert(m.q == start + 1000);
+    assert(!meter_valid(0, 0));
+    meter_begin(&m, 0, 4180000, 0, -1, 0);
+    for (int j = 1; j <= 59; ++j)
+        meter_tick(&m, j * 1000, 4180000, 0);
+    assert(!m.full && m.pct == 99);
+    meter_tick(&m, 60000, 4180000, 0);
+    assert(m.full && m.pct == 100);
+    meter_tick(&m, 61000, 4110000, -250000);
+    assert(!m.full);
+    meter_begin(&m, 0, 3400000, -200000, -1, 0);
+    for (int j = 1; j <= 5; ++j)
+        meter_tick(&m, j * 1000, 3400000, -200000);
+    assert(m.pct > 2);
+    puts("PASS: integration, missed samples, full confirmation and low warning");
+}
+
 int main(void)
 {
     char file[] = "/tmp/g2-test-pread-XXXXXX";
@@ -34,5 +60,6 @@ int main(void)
     assert(unlink(file) == 0);
     assert(sample(&a, &value) < 0);
     puts("PASS: refreshed, signed, invalid, overflow, reopen, missing, close-on-exec");
+    test_meter();
     return test();
 }

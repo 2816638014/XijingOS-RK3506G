@@ -31,7 +31,7 @@ void draw(){
     item(3,"photo","壁纸与外观","主题和动画",0xef6189,[]{openPage(THEME);});
     item(4,"gear","USB 连接","传输与调试",0x7969da,[]{fromSettings=false;usbMenu();});
     item(5,"files","应用管理",to_string(apps().size())+" 个应用",0x4678e8,[]{shop::enter(1);});
-    item(6,"light","电池与存储",read1(BAT+"capacity")+"%",0x17ac8c,[]{openPage(DEVICE);});
+    item(6,"light","电池与存储",battery::sample().text()+"%",0x17ac8c,[]{openPage(DEVICE);});
     item(7,"timer","单指操作","查看手势",0x71819d,[]{openPage(GUIDE);});
 }
 void lockSave(bool e,bool m,bool p,int t){

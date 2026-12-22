@@ -186,6 +186,7 @@ void balance(int64_t now){
 struct Activity {string front,background;int count=0;};
 struct Sample {
     int64_t t;
+    int full=0,reserve=0;
     int uv=0,ua=0,percent=-1,mhz=0,cores=0,busy=-1;
     int khz=0,osc=0,capKhz=-1,peakLoad=-1,temp=-1,mask=1;
     bool sleep=false,ok=false,viaM0=false;
@@ -219,7 +220,8 @@ Sample readSample(int64_t now){
         a.uv=number(BAT+"voltage_now");
         a.ua=number(BAT+"current_now",INT_MIN);
     }
-    a.percent=number(BAT+"capacity");
+    auto pack=battery::sample();
+    a.percent=pack.percent;a.full=pack.full;a.reserve=pack.reserve;
     a.ok=a.uv>0&&a.uv<=5500000&&a.ua>-5000000&&a.ua<5000000;
     if(sscanf(read1("/sys/module/g2_cpufreq/parameters/clock_sample").c_str(),"%d %d",&a.khz,&a.osc)!=2)
         a.khz=number(policy+"scaling_cur_freq",0);
@@ -267,7 +269,7 @@ shared_ptr<Activity> activity(){
 }
 string fmt(double v,int places=1){char s[48];snprintf(s,sizeof s,"%.*f",places,v);return s;}
 string state(const Sample&a){
-    return !a.ok?"未读到电流":a.ua>=20000?"充电中":a.ua<=-20000?"放电中":"微电流";
+    return !a.ok?"未读到电流":a.full&&a.ua> -20000?"已充满":a.ua>=20000?"充电中":a.ua<=-20000?"放电中":"微电流";
 }
 string pct(const Sample&a){return a.percent<0?"—":to_string(a.percent)+"%";}
 string processor(const Sample&a){
@@ -308,15 +310,16 @@ Obj graphs[3],keys[3],values[3],cursor[3],started,ended,clockLabel,focus,bg,cpuL
 Bitmap planes[3];
 int atX(int64_t t){return clamp(int((t-left)*(pxWide-1)/max<int64_t>(1,right-left)),0,pxWide-1);}
 void summaryStats(){
-    double whIn=0,whOut=0,out[2]={},secs[2]={};
+    double mahIn=0,mahOut=0,whIn=0,whOut=0,out[2]={},secs[2]={};
     for(size_t j=1;j<history.size();j++){
         auto&a=history[j-1];auto&b=history[j];
         if(a.t<left||!a.ok||!b.ok||b.t-a.t>12500||a.sleep!=b.sleep)continue;
         double seconds=(b.t-a.t)/1000.;
         double p=(double(a.uv)*a.ua+double(b.uv)*b.ua)/2e9;
-        if(a.ua>=20000&&b.ua>=20000)whIn+=seconds*p/3600;
+        double mah=seconds*(double(a.ua)+b.ua)/7200000.;
+        if(a.ua>=20000&&b.ua>=20000){whIn+=seconds*p/3600;mahIn+=mah;}
         else if(a.ua<=-20000&&b.ua<=-20000){
-            whOut-=seconds*p/3600;secs[a.sleep]+=seconds;out[a.sleep]-=seconds*p;
+            mahOut-=mah;whOut-=seconds*p/3600;secs[a.sleep]+=seconds;out[a.sleep]-=seconds*p;
         }
     }
     auto avg=[&](int i){
@@ -324,7 +327,7 @@ void summaryStats(){
     };
     change(clockLabel,"时段估算   充入 "+fmt(whIn,2)+"   放出 "+fmt(whOut,2)+" mWh");
     change(focus,"亮屏   "+avg(0));change(bg,"息屏   "+avg(1));
-    change(cpuLine,"仅统计连续充放电区间，拖动查看单点");
+    change(cpuLine,"连续区间   充入 "+fmt(mahIn)+"   放出 "+fmt(mahOut)+" mAh");
 }
 void details(){
     if(history.empty())return;
@@ -418,7 +421,7 @@ void save(){
     if(fd<0){close(dir);runtime::hint("写入失败");return;}
     FILE*f=fdopen(fd,"w");bool ok=false;
     if(f){
-        fputs("\xef\xbb\xbf" "time,monotonic_ms,mV,mA,net_mW,level_percent,screen,cores,MHz,cpu_percent,running,foreground,background,online_mask,policy_kHz,limit_kHz,peak_cpu_percent,pvtpll_count,soc_mC,battery_source,key_source,m0_warning,wifi_state,schedule\n",f);
+        fputs("\xef\xbb\xbf" "time,monotonic_ms,mV,mA,net_mW,level_percent,screen,cores,MHz,cpu_percent,running,foreground,background,online_mask,policy_kHz,limit_kHz,peak_cpu_percent,pvtpll_count,soc_mC,battery_source,key_source,m0_warning,wifi_state,schedule,full,reserve\n",f);
         for(auto&a:history){
             fprintf(f,"%s,%lld,",clockAt(a.t,true).c_str(),(long long)a.t);
             if(a.ok)fprintf(f,"%.3f,%.2f,%.3f,",a.uv/1000.,a.ua/1000.,double(a.uv)*a.ua/1e9);
@@ -435,7 +438,7 @@ void save(){
             fputs(a.viaM0?",M0":a.ok?",Linux":",",f);
             fputs(a.keyM0?",M0,":",Linux,",f);
             if(a.warning>=0)fprintf(f,"%d",a.warning);
-            fprintf(f,",%s,%s\n",a.radio,a.schedule);
+            fprintf(f,",%s,%s,%d,%d\n",a.radio,a.schedule,a.full,a.reserve);
         }
         ok=!ferror(f)&&fflush(f)==0&&fsync(fd)==0;
         if(fclose(f))ok=false;

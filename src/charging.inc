@@ -15,12 +15,12 @@ int64_t started,drawAt,sampleAt;
 Obj dots[24];
 int mix(int a,int b,int alpha){return style::shade(a,b,clamp(alpha,0,256));}
 int percent(){
-    int n=energy::number(BAT+"capacity");
+    int n=battery::sample().percent;
     if(qa)n=energy::number("/run/charge-percent.qa",n);
     return n>=0&&n<=100?n:-1;
 }
 string title(){
-    auto s=read1(BAT+"status");
+    auto s=battery::state(battery::sample());
     if(qa&&exists("/run/charge-status.qa"))s=read1("/run/charge-status.qa");
     if(s=="Full")return "已充满";
     if(s=="Charging")return "正在充电";
