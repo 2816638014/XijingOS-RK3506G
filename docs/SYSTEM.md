@@ -10,11 +10,17 @@
 | 输入 | 读取 Linux evdev 事件。触摸校准位于驱动适配层，设备键名包括 `recover-volume-up`、`loder-volume-down` 和 `g2-power-key` |
 | 亮度 | [调光曲线](../src/dimming.hpp) 与 DRM 色表配合。最低可见亮度使用非零档，低档唤醒时先以 20 档启动，65 ms 后恢复 |
 | 音频 | [ALSA 配置](../system/asound.conf) 提供 default 和 Master。录音走 hw:0,0。音量、路由和播放管理见 [media.cpp](../src/media.cpp) |
-| 网络 | wlan0、wpa_supplicant、nl80211 和 [g2-wifi](../system/g2-wifi)。空闲息屏 30 秒后可断开，播放、录音或传输时保留 |
+| 网络 | wlan0、wpa_supplicant、nl80211 和 [g2-wifi](../system/g2-wifi)。空闲息屏 30 秒后可临时断开，播放、录音或传输时保留。手动关闭会保留驱动并阻止自动回连 |
 | 电源 | [g2-power](../system/g2-power.c) 独立执行低压保护。桌面读取 power_supply 下的 g2-storage，正电流表示充电。电量为电压估算 |
 | 性能 | [energy.inc](../src/energy.inc) 管理三核、负载、温度和采样。M0 和调频模块位于 system 子目录，对时钟和内核版本有严格要求 |
 | USB | [glass-usb](../system/usb/glass-usb) 管理 adb、dual、mtp、charge。当前 MTP 配置公开已挂载 TF 卡。开启 ADB 前请确认主机可信 |
 | 插件 | [runtime.inc](../src/runtime.inc) 使用 dlopen 及 glass_app_v1。输入、音量和 RGB 应通过[宿主 API](../sdk/README.md)调用 |
+
+## Wi-Fi 开关
+
+用户通过桌面或设置手动关闭 Wi-Fi 时，`g2-wifi off` 断开连接并清空运行中的网络列表，保留已保存的网络。下次启动时，[网络启动脚本](../system/zz-g2-wifi) 在 `wpa-conf.sh` 之后读取关闭标记，防止自动连接。手动开启后，`g2-wifi on` 重新加载原配置。
+
+息屏和低电量策略使用 `park` 和 `resume`，两者都尊重手动开关。应用不能仅凭 `wlan0` 是否存在判断联网状态。`g2-wifi status` 中的 `enabled` 表示用户开关，`wpa_state` 表示无线关联状态。
 
 ## 应用路径
 

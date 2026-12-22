@@ -85,6 +85,7 @@ static bool persist(){
 }
 bool busy(){return !connecting.empty();}
 void scan(){
+    if(exists("/userdata/.glass-wifi-off")){due=0;list.clear();report.clear();return;}
     if(busy())return;
     string r=req("SCAN");report=r.empty()?"请先开启 Wi-Fi":"正在扫描附近网络";
     due=nowms()+3200;refresh();
@@ -96,6 +97,7 @@ void cancel(){
     req("ENABLE_NETWORK all");connecting.clear();config.clear();report="未连接，已恢复自动选择";
 }
 bool join(const Access&a,const string&key){
+    if(exists("/userdata/.glass-wifi-off")){report="请先开启 Wi-Fi";return false;}
     if(busy())return false;
     if(!a.freq&&!(qa&&exists("/run/glass.testwifi"))){
         refresh();

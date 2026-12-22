@@ -31,7 +31,8 @@ bool exists(string path){
     return (path=="/sys/class/net/wlan0"||path=="/var/run/wpa_supplicant/wlan0")&&enabled;
 }
 string read1(string){return enabled?"0":"1";}
-bool online(){return enabled;}
+bool manual=false;
+bool online(){return enabled&&!manual;}
 void render(){}
 void write1(string,string){mark=true;}
 int64_t nowms(){return clockMs;}
@@ -56,7 +57,12 @@ int main(){
     enabled=true;step(500);assert(!wireless&&!owned&&!mark);
     enabled=false;setScreen(true);step(31000);setScreen(false);
     assert(!wireless&&!owned&&!enabled);
-    enabled=true;setScreen(true);av::active=true;step(31000);assert(!wireless);
+    // A manual soft-off leaves both wlan0 and the control socket present.
+    enabled=true;manual=true;setScreen(true);step(31000);setScreen(false);
+    assert(!wireless&&!owned&&!mark&&string(state())=="off");
+    manual=false;setScreen(true);step(31000);step(500);assert(owned);
+    manual=true;setScreen(false);assert(!owned&&!wireless&&!mark);
+    manual=false;setScreen(true);av::active=true;step(31000);assert(!wireless);
     av::active=false;av::recording=true;step(31000);assert(!wireless);
     av::recording=false;shop::job=1;step(31000);assert(!wireless);
     shop::job=0;runtime::Client client;runtime::slots.push_back(&client);

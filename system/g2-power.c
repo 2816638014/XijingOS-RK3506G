@@ -142,11 +142,7 @@ static int test(void)
 static void wifi(const char *mode)
 {
     if (fork() == 0) {
-        if(!strcmp(mode,"disconnect")||!strcmp(mode,"reconnect")){
-            int fd=open("/dev/null",O_WRONLY);
-            if(fd>=0){dup2(fd,1);dup2(fd,2);}
-            execl("/usr/sbin/wpa_cli","wpa_cli","-i","wlan0",mode,(char*)0);
-        }else execl("/usr/bin/g2-wifi", "g2-wifi", mode, (char *)0);
+        execl("/usr/bin/g2-wifi","g2-wifi",mode,(char*)0);
         _exit(127);
     }
 }
@@ -213,16 +209,17 @@ int main(int argc, char **argv)
         if (state && !saving) {
             int disabled = 1;
             saving = true;
-            saved_wifi = !number(WLAN, &disabled) && !disabled;
+            saved_wifi = !number(WLAN, &disabled) && !disabled &&
+                         access("/userdata/.glass-wifi-off",F_OK);
             if (!number(BL, &old_bl) && old_bl > 25) put(BL, "25");
-            if(saved_wifi && cutoff==CELL_CUTOFF_UV){
+            if(saved_wifi){
                 /* A hard unbind increased measured consumption on RTL8811CU.
                  * Only resume a link we actually parked ourselves. */
                 int carrier=0;
                 saved_wifi=(!number("/sys/class/net/wlan0/carrier",&carrier) && carrier &&
-                            access("/run/glass-wifi-parked",F_OK)) ? 2 : 0;
+                            access("/run/glass-wifi-parked",F_OK)) ? 1 : 0;
             }
-            if (saved_wifi) wifi(saved_wifi==2?"disconnect":"off");
+            if (saved_wifi) wifi("park");
             syslog(LOG_NOTICE, "backup %d uV %d uA", uv, ua);
         }
         if (saving && (plugged == 5 || (source == 0 && cutoff == CELL_CUTOFF_UV && uv > 3700000 && uv < 4400000))) {
@@ -231,9 +228,9 @@ int main(int argc, char **argv)
                 char text[32]; snprintf(text, sizeof(text), "%d", old_bl); put(BL, text);
             }
             int disabled=1;
-            if(saved_wifi==1)wifi("on");
-            if(saved_wifi==2 && !number(WLAN,&disabled) && !disabled &&
-               access("/run/glass-wifi-parked",F_OK))wifi("reconnect");
+            if(saved_wifi && !number(WLAN,&disabled) && !disabled &&
+               access("/run/glass-wifi-parked",F_OK) &&
+               access("/userdata/.glass-wifi-off",F_OK))wifi("resume");
             old_bl=-1;saved_wifi=0;
             saving = false;
             syslog(LOG_NOTICE, "external supply restored");

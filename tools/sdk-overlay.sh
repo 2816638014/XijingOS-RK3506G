@@ -8,6 +8,7 @@ for f in store/publisher.pub store/sources.txt assets/web-ca.pem assets/pinyin.t
     test -s "$U/$f" || { echo "Missing $f"; exit 3; }
 done
 install -Dm755 "$U/system/g2-wifi" "$O/usr/bin/g2-wifi"
+install -Dm755 "$U/system/zz-g2-wifi" "$O/etc/network/if-pre-up.d/zz-g2-wifi"
 install -Dm644 "$U/system/asound.conf" "$O/etc/asound.conf"
 install -Dm644 "$U/system/g2-volume.conf" "$O/etc/input-event-daemon.conf.d/g2-volume.conf"
 for f in S03modules_init.sh S11glassdesk S36wifibt-init.sh S55g2-power; do install -Dm755 "$U/system/$f" "$O/etc/init.d/$f"; done

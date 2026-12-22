@@ -32,8 +32,7 @@ void launch(Job op,int64_t t){
     }
     wireless=fork();
     if(!wireless){
-        if(park)execl("/usr/sbin/wpa_cli","wpa_cli","-i","wlan0","disconnect",nullptr);
-        else execl("/usr/bin/g2-wifi","g2-wifi","on",nullptr);
+        execl("/usr/bin/g2-wifi","g2-wifi",park?"park":"resume",nullptr);
         _exit(127);
     }
     if(wireless<0){
@@ -56,7 +55,7 @@ void tick(int64_t t){
                 failures=1;quietFrom=t;retry=t;
             }
         }else if(job==Job::Resume){
-            if(ok&&online()&&exists("/sys/class/net/wlan0"))forget();
+            if(!online()||(ok&&exists("/sys/class/net/wlan0")))forget();
             else {++failures;retry=t+min(30000,1500*min(20,failures));}
         }
         job=Job::Manual;
@@ -74,7 +73,7 @@ void tick(int64_t t){
         return;
     }
     if(!asleep||protect||!quietFrom||t-quietFrom<grace)return;
-    if(read1("/sys/devices/platform/g2-controls/wlan_disable")!="0"||
+    if(!online()||
        !exists("/sys/class/net/wlan0")||!exists("/var/run/wpa_supplicant/wlan0"))return;
     launch(Job::Park,t);
 }

@@ -1,0 +1,16 @@
+#!/bin/sh
+# After wpa-conf.sh, before ifup starts the supplicant. A disabled radio
+# still has a control socket, but starts with no networks or scan requests.
+set -eu
+[ "${IFACE:-}" = wlan0 ] || exit 0
+case "${IF_WPA_CONF:-}" in
+  /var/run/wpa_supplicant/wpa_supplicant.conf|/run/wpa_supplicant/wpa_supplicant.conf) ;;
+  *) exit 0 ;;
+esac
+exec 9>/run/g2-wifi.lock
+flock 9
+if [ -e /userdata/.glass-wifi-off ]; then
+    conf=/run/wpa_supplicant/wpa_supplicant.conf
+    (umask 077; printf '%s\n' 'ctrl_interface=/var/run/wpa_supplicant' > "$conf.new.$$" )
+    mv -f "$conf.new.$$" "$conf"
+fi

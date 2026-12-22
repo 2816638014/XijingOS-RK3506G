@@ -12,7 +12,7 @@ install -Dm644 "$src/usr/lib/modules/g2_cpufreq.ko" "$1/usr/lib/modules/g2_cpufr
 install -Dm755 "$src/usr/bin/glass-store" "$1/usr/bin/glass-store"
 install -Dm755 "$src/usr/bin/glass-files" "$1/usr/bin/glass-files"
 for f in publisher.pub sources.txt; do install -Dm644 "$src/usr/lib/glass/$f" "$1/usr/lib/glass/$f"; done
-for f in etc/init.d/S03modules_init.sh etc/init.d/S11glassdesk etc/init.d/S36wifibt-init.sh etc/init.d/S55g2-power usr/bin/g2-power usr/bin/g2-wifi usr/bin/g2-rgb usr/bin/umtprd usr/bin/glass-factory usr/bin/glass-usb usr/bin/glass-install usr/bin/glass-watch usr/bin/glassdesk usr/lib/libglasslv.so; do
+for f in etc/init.d/S03modules_init.sh etc/init.d/S11glassdesk etc/init.d/S36wifibt-init.sh etc/init.d/S55g2-power usr/bin/g2-power usr/bin/g2-wifi etc/network/if-pre-up.d/zz-g2-wifi usr/bin/g2-rgb usr/bin/umtprd usr/bin/glass-factory usr/bin/glass-usb usr/bin/glass-install usr/bin/glass-watch usr/bin/glassdesk usr/lib/libglasslv.so; do
     install -Dm755 "$src/$f" "$1/$f"
 done
 for f in usr/lib/modules/8821cu.ko usr/lib/glass/gapp.py etc/usbdevice.d/glass.sh etc/usbmount/usbmount.conf etc/asound.conf etc/input-event-daemon.conf.d/g2-volume.conf; do

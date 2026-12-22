@@ -196,7 +196,7 @@ void brightness(int n){
     dimming::setWhite(dimming::white(bright));
     width(brFill,bright*(page==PANEL?344:153)/100);change(brTxt,to_string(bright)+"%");
 }
-bool online(){return read1("/sys/devices/platform/g2-controls/wlan_disable")!="1";}
+bool online(){return !exists("/userdata/.glass-wifi-off")&&read1("/sys/devices/platform/g2-controls/wlan_disable")!="1";}
 namespace standby {void forget();}
 void toggle(){
     if(wireless>0)return;if(wifi::busy())wifi::cancel();bool on=online();
